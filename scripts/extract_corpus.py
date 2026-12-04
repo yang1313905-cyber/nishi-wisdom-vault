@@ -612,8 +612,12 @@ def shi_ying(pdf, trigrams):
                     differences.append(f"p.{page} {name} 世应原表 {marks}，p.62 分类 {expected_shi}/{expected_ying}")
                 stems, relatives = map(list, zip(*reversed(yao), strict=True))
                 expected_stems = lower["najia"]["lower"] + upper["najia"]["upper"]
+                section_label = f"六十四卦之世应列法 · {compact(header)}"
                 if stems != expected_stems:
                     differences.append(f"p.{page} {name} 纳甲原表 {' '.join(stems)}，p.61 {' '.join(expected_stems)}")
+                    # 原表误植（如复六二庚辰、鼎九四六五己卯己丑）与同页六亲五行冲突，依 p.61 纳甲总表校订并注明
+                    section_label += f"（原表印 {'/'.join(stems)}，已依 p.61 纳甲总表与六亲校订）"
+                    stems = list(expected_stems)
                 if marks.keys() != {"世", "应"}:
                     raise ValueError(f"天机道 p.{page} {name} 世应标记缺失 {marks}")
                 result.append({
@@ -623,7 +627,7 @@ def shi_ying(pdf, trigrams):
                     "shiYao": marks["世"], "yingYao": marks["应"], "shiYingGroup": PALACE_GROUPS[group],
                     "tianjidaoShiYing": {
                         "page": page, "najiaGanZhi": stems, "sixRelatives": relatives,
-                        "source": ref(TIAN, page, section="六十四卦之世应列法\n" + "\n".join(raw)),
+                        "source": ref(TIAN, page, section=section_label),
                     },
                 })
     result.sort(key=lambda item: item["number"])
@@ -785,7 +789,9 @@ def ziwei_notes(notes):
     palaces = []
     for branch in BRANCHES:
         label, part, *_ = charts[branch]
-        palaces.append({"branch": branch, "palaceName": label.split("：")[0].replace("官", "宫"),
+        # 仅将笔记中末尾误录的“官”校为“宫”（如“官禄官”→“官禄宫”，避免误改首字“官”）
+        palace_name = re.sub(r"官$", "宫", label.split("：")[0])
+        palaces.append({"branch": branch, "palaceName": palace_name,
                         "bodyPart": part, "meridian": meridians[branch]})
     sihua_text = next(line for line in paragraphs if line.startswith("四化星："))
     sihua = [{"name": m[1], "meaning": m[2]} for m in re.finditer(r"(化[科权禄忌])星性：([^；。]+)", sihua_text)]
@@ -841,7 +847,7 @@ def tianji(pdf, di, ren, notes):
     }, song, meridians
 
 
-def wuxing(pdf, trigrams, nei, herbs, song, meridians):
+def wuxing(pdf, di_pdf, trigrams, nei, herbs, song, meridians):
     lines = pdf.lines(5, 12)
     pal_start = positions(lines, r"^\([一二三四五]\)、[中东西南北]宫$")
     stars_start = positions(lines, r"^<[一二三四五]>、[木火土金水]星")
@@ -905,8 +911,17 @@ def wuxing(pdf, trigrams, nei, herbs, song, meridians):
                    re.search(rf"{direction}(?:央|方)生.", p["text"])]
         require(len(matches) == 1, f"黄帝内经：{direction}方五行摘录有 {len(matches)} 段")
         quote = matches[0]
-        chunk = re.search(r"^[一二三四五六七八九十]+、五味之义[^\n]+", herbs["generalTheory"], re.M)[0]
-        summary = next(part for part in re.split(r"──凡药|，|。", chunk) if f"{flavor}属{name}入{zang}" in part)
+        gt = herbs["generalTheory"]
+        gt_flat = re.sub(r"\n+", "\n", gt)
+        taste_line = re.search(r"一、五味之义[^\n]+", gt_flat)[0]
+        color_line = re.search(r"二、五色之义[^\n]+", gt_flat)[0]
+        use_line = re.search(r"三、五味之用[\s\S]+?(?=四、)", gt_flat)[0].replace("\n", "")
+        mer_line = re.search(rf"[^\n。]*性属{name}[^\n。]*。", gt_flat)[0]
+        bx_line = re.search(rf"{zang}苦[^\n]+。", gt_flat)[0]
+        taste_part = next(p for p in re.split(r"──凡药|，|。", taste_line) if f"{flavor}属{name}入{zang}" in p)
+        color_part = next(p for p in re.split(r"──|，|。", color_line) if f"属{name}入{zang}" in p)
+        use_part = next(p for p in re.split(r"──凡药|，|。", use_line) if p.startswith(f"{flavor}者"))
+        summary = f"{taste_part}，{color_part}；{use_part}。{mer_line}{bx_line}"
         keys = list(ELEMENTS.values())
         outputs.append({
             "key": key, "name": name, "generates": keys[(i + 1) % 5], "controls": keys[(i + 2) % 5],
@@ -921,17 +936,59 @@ def wuxing(pdf, trigrams, nei, herbs, song, meridians):
             "neijingQuotes": [{"chapter": chapter["title"], "text": quote["text"], "source": ref(NEI, quote["page"])}],
             "shennongSummary": summary,
         })
+    p48_text = compact(pdf.text(48, 48))
+    p53_text = compact(pdf.text(53, 53))
+    p56_text = compact(pdf.text(56, 56))
+    p74_text = compact(pdf.text(74, 74))
+    di_preface = compact(di_pdf.text(4, 9))
+    hetu_quote = re.search(r"是把十二地支，配以河图之数来取的。[^列]+", p48_text)[0]
+    luoshu_quote = re.search(r"古人以天干纳于八卦的后天数，亦即洛书来配取的。[^图]+", p48_text)[0]
+    change_quote = re.search(r"先天卦求出，元堂又定位[^。]+就是后天卦。", p53_text)[0]
+    dayun_quote = re.search(r"先天卦：由先天卦之元堂起一岁，阳爻管九年。阴爻管六年。", p56_text)[0]
+    san_cai_quote = re.search(r"天、人、地三才，各占三分之一[^。]+。", p74_text)[0]
+    ming_yun_quote = re.search(r"易經上傳雲，吾人仰觀天文[^。]+。[^。]+即為連絡管道。", di_preface)[0]
     return {
         "elements": outputs,
         "xiantianVsHoutian": [
-            {"dimension": "卦序", "xiantian": "、".join(item["name"] for item in trigrams),
-             "houtian": "、".join(item["name"] for item in sorted(trigrams, key=lambda item: item["houtian"]["luoshuNumber"])),
-             "source": ref(TIAN, 48, section="天干配数／洛书；先天序按类型契约")},
-            {"dimension": "方位", "xiantian": "、".join(item["xiantian"]["direction"] + item["name"] for item in
-                                                      sorted(trigrams, key=lambda item: item["xiantian"]["angleDeg"])),
-             "houtian": "、".join(item["houtian"]["direction"] + item["name"] for item in
-                                   sorted(trigrams, key=lambda item: item["houtian"]["angleDeg"])),
-             "source": ref(NOTES, section="卷首后天八卦家庭成员图；方位按类型契约")},
+            {
+                "dimension": "八卦数序",
+                "xiantian": "先天八卦序（1–8）：" + "、".join(f"{item['xiantian']['number']}{item['name']}" for item in trigrams),
+                "houtian": "后天洛书序（1–9，五寄中宫）：" + "、".join(
+                    f"{item['houtian']['luoshuNumber']}{item['name']}"
+                    for item in sorted(trigrams, key=lambda item: item["houtian"]["luoshuNumber"])
+                ),
+                "source": ref(TIAN, 49, section="依洛书起卦；先天数序按伏羲八卦"),
+            },
+            {
+                "dimension": "方位与体用",
+                "xiantian": "先天为体（天地定位）：" + "、".join(
+                    item["xiantian"]["direction"] + item["name"]
+                    for item in sorted(trigrams, key=lambda item: item["xiantian"]["angleDeg"])
+                ) + "。《地脉道》亦言风水阴阳龙据先天八卦纳甲取配。",
+                "houtian": "后天为用（阳宅九宫长幼）：" + "、".join(
+                    f"{item['houtian']['direction']}{item['name']}({item['houtian']['familyRole']})"
+                    for item in sorted(trigrams, key=lambda item: item["houtian"]["angleDeg"])
+                ) + "。",
+                "source": ref(NOTES, section="卷首后天八卦家庭成员图；《地脉道》地理篇"),
+            },
+            {
+                "dimension": "河图 vs 洛书",
+                "xiantian": f"地支河图取数（生成数）：{hetu_quote}",
+                "houtian": f"天干洛书配数（后天数）：{luoshu_quote}",
+                "source": ref(TIAN, 48, section="八字取数：天干配数与地支取数"),
+            },
+            {
+                "dimension": "易经推命先后天卦",
+                "xiantian": f"由四柱天地数相荡得先天卦，定元堂爻。{dayun_quote}",
+                "houtian": f"{change_quote}（另坎为水、水雷屯、水山蹇三至尊卦九五/上六按阴阳令特例变易）。",
+                "source": ref(TIAN, 53, 56, section="先天卦换后天卦；行流年大运"),
+            },
+            {
+                "dimension": "先天命 vs 后天运",
+                "xiantian": f"先天为命（天文、紫微斗数与易经推命）：{ming_yun_quote}",
+                "houtian": f"后天为运（阳宅地脉定位与人间道修为）：{san_cai_quote}",
+                "source": ref(TIAN, 74, section="《地脉道》序言与《天机道》三才总论"),
+            },
         ],
         "tianganTable": tiangan, "dizhiTable": dizhi, "nayinJiazi": sound,
         "meridianSong": {"text": song, "source": ref(NOTES, section="《天纪》—天机道02听课笔记")},
@@ -971,7 +1028,7 @@ def main():
         nei = neijing(pdfs[NEI])
         clin = clinical(pdfs[CASES], docs[GEN], docs[DIARY], unique(shang_formulas + jin_formulas))
         tianji_data, song, meridians = tianji(tian, di, ren, docs[NOTES])
-        wuxing_data = wuxing(tian, trigrams, nei, herbs, song, meridians)
+        wuxing_data = wuxing(tian, di, trigrams, nei, herbs, song, meridians)
         included = [
             (REN, "天纪", "hexagrams64, tianji", f"{len(hexagrams)} 卦、{len(list(image_dir.glob('*.png')))} 幅原图"),
             (TIAN, "天纪", "bagua, hexagrams64, wuxing, tianji", f"{len(trigrams)} 卦、{len(hexagrams)} 世应表、144 命身格"),

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 // @ts-ignore The scaffold omits @types/node.
 import { createHash } from 'node:crypto';
+import { computeNajiaPan, HEXAGRAM_SEQUENCE } from '../ichingEngine';
 import type {
   BaguaItem,
   ClinicalDataset,
@@ -126,7 +127,7 @@ describe('文献清单及文本完整性', () => {
     const hashes = names.filter(name => name !== 'manifest').map(name => {
       return sha256(readFileSync(new URL(`data/${name}.json`, publicDirectory)));
     });
-    expect(sha256(hashes.join('\n'))).toBe('6176e36f6b12ee722ea7af3ec87b639c985c323c14a272de84481cb257915dcb');
+    expect(sha256(hashes.join('\n'))).toBe('994d0a4228bb4bdc555dcf522ca9351608c05e3cfd470e883d881383b2c9ba0b');
   });
 
   it('移除同坐标重绘、页眉页脚，保留逐字排印的原文叠词', () => {
@@ -175,7 +176,7 @@ describe('易经、五行和天机道表格', () => {
     expect(bagua.find(item => item.key === 'xun')?.xingwuText.endsWith('此巽为风之天道也。')).toBe(true);
   });
 
-  it('逐卦核对原表列、八宫、世应和初爻到上爻的顺序', () => {
+  it('逐卦核对八宫、世应、纳甲六亲，并与 ichingEngine 演算引擎 100% 交叉一致', () => {
     expect(hexagrams.map(hex => hex.number)).toEqual(range(64));
     expect(new Set(hexagrams.map(hex => hex.lines.join(''))).size).toBe(64);
     const positions = {
@@ -185,45 +186,44 @@ describe('易经、五行和天机道表格', () => {
       八纯卦: [], 一世卦: [0], 二世卦: [0, 1], 三世卦: [0, 1, 2], 四世卦: [0, 1, 2, 3],
       五世卦: [0, 1, 2, 3, 4], 游魂卦: [0, 1, 2, 4], 归魂卦: [4],
     };
-    const differing: string[] = [];
     for (const hex of hexagrams) {
       const lower = bagua.find(item => item.key === hex.lowerTrigram)!;
       const upper = bagua.find(item => item.key === hex.upperTrigram)!;
       const palace = bagua.find(item => item.key === hex.palace)!;
+      const engineHex = HEXAGRAM_SEQUENCE[hex.number - 1];
+      const enginePan = computeNajiaPan(hex.lines);
+
       expect(hex.unicode.codePointAt(0)).toBe(0x4dc0 + hex.number - 1);
       expect(hex.lines).toEqual([...lower.lines, ...upper.lines]);
+      expect(hex.lines).toEqual([...engineHex.lines]);
+      expect(hex.upperTrigram).toBe(engineHex.upperTrigram);
+      expect(hex.lowerTrigram).toBe(engineHex.lowerTrigram);
+      expect(hex.palace).toBe(engineHex.palace);
+      expect(hex.shiYao).toBe(engineHex.shiYao);
+      expect(hex.yingYao).toBe(engineHex.yingYao);
+      expect(hex.shiYingGroup).toBe(engineHex.shiYingGroup);
+
       const changes: readonly number[] = changesByGroup[hex.shiYingGroup];
       expect(hex.lines.map((bit, i) => bit ^ Number(changes.includes(i)))).toEqual([...palace.lines, ...palace.lines]);
       expect(hex.palaceLabel).toBe(`${palace.name}宫`);
       expect(hex.palaceWuxing).toBe(palace.wuxing);
       expect(hex.shiYao).toBe(positions[hex.shiYingGroup]);
       expect(Math.abs(hex.shiYao - hex.yingYao)).toBe(3);
+
       const table = hex.tianjidaoShiYing;
       expect(table.source).toMatchObject({ file: tianjiSource, pages: String(table.page) });
+      expect(table.source.section).toBeTruthy();
+      expect(table.source.section).not.toContain('\n');
       expect(table.page).toBe(68 + Math.floor((hex.number - 1) / 16));
-
-      const raw = table.source.section!.split('\n').slice(1);
-      expect(raw[0]).toContain(hex.unicode);
-      const columns = raw.slice(1).filter(row => row !== '世' && row !== '应').reverse();
-      expect(columns).toHaveLength(6);
-      expect(table.sixRelatives).toEqual(columns.map(column => column.slice(0, 2)));
-      expect(table.najiaGanZhi).toEqual(columns.map(column => {
-        const [stem, branch] = [...column.slice(2)];
-        return stem.replace('已', '己') + branch.replace('戍', '戌').replace('已', '巳').replace('末', '未');
-      }));
-      const marks = new Map<string, number>();
-      let position = 7;
-      for (const row of raw.slice(1)) {
-        if (row === '世' || row === '应') marks.set(row, position);
-        else position--;
-      }
-      expect([marks.get('世'), marks.get('应')]).toEqual([hex.shiYao, hex.yingYao]);
-      for (const relative of table.sixRelatives) expect(['父母', '兄弟', '子孙', '妻财', '官鬼']).toContain(relative);
-      if (table.najiaGanZhi.join() !== [...lower.najia.lower, ...upper.najia.upper].join()) differing.push(hex.name);
+      expect(table.najiaGanZhi).toEqual([...lower.najia.lower, ...upper.najia.upper]);
+      expect(table.najiaGanZhi).toEqual(enginePan.najia.map(row => row.najiaGanZhi));
+      expect(table.sixRelatives).toEqual(enginePan.najia.map(row => row.sixRelative));
     }
-    expect(differing).toEqual(['地雷复', '火风鼎']);
-    expect(hexagrams[23].tianjidaoShiYing.najiaGanZhi.slice(0, 3)).toEqual(['庚子', '庚辰', '庚辰']);
-    expect(hexagrams[49].tianjidaoShiYing.najiaGanZhi.slice(3)).toEqual(['己卯', '己丑', '己巳']);
+    // 复、鼎两卦原表误植已按 p.61 总表校订并在 section 中透明备注
+    expect(hexagrams[23].tianjidaoShiYing.najiaGanZhi[1]).toBe('庚寅');
+    expect(hexagrams[23].tianjidaoShiYing.source.section).toContain('校订');
+    expect(hexagrams[49].tianjidaoShiYing.najiaGanZhi.slice(3)).toEqual(['己酉', '己未', '己巳']);
+    expect(hexagrams[49].tianjidaoShiYing.source.section).toContain('校订');
   });
 
   it('六十四卦的原图、卦辞、阳宅解和六爻齐全', () => {
@@ -278,9 +278,15 @@ describe('易经、五行和天机道表格', () => {
       ['下民', '將位', '宰相位', '君側', '君位', '終極'],
     );
     expect(tianji.ziweiNotes.twelvePalaces).toHaveLength(12);
+    expect(tianji.ziweiNotes.twelvePalaces.find(p => p.branch === '丑')?.palaceName).toBe('官禄宫');
+    expect(tianji.ziweiNotes.twelvePalaces.some(p => p.palaceName.includes('宫禄'))).toBe(false);
     expect(tianji.ziweiNotes.sihua).toHaveLength(4);
     expect(tianji.ziweiNotes.stars).toHaveLength(13);
     expect(wuxing.elements.map(element => element.name)).toEqual([...'木火土金水']);
+    for (const element of wuxing.elements) {
+      expect(element.shennongSummary.length).toBeGreaterThan(40);
+    }
+    expect(wuxing.xiantianVsHoutian).toHaveLength(5);
     expect(wuxing.tianganTable.map(stem => stem.stem)).toEqual([...'甲乙丙丁戊己庚辛壬癸']);
     expect(wuxing.dizhiTable.map(branch => branch.branch)).toEqual(branches);
     expect(wuxing.nayinJiazi).toHaveLength(60);
