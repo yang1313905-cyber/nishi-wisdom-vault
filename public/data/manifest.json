@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-06-15T12:53:14+00:00",
+  "sourceDirectory": "/Users/alaric.yang/Desktop/111/倪师",
+  "includedFiles": [
+    {
+      "file": "倪海厦人间道.pdf",
+      "category": "天纪",
+      "pages": 146,
+      "chars": 108236,
+      "moduleTarget": "hexagrams64, tianji",
+      "itemCountLabel": "64 卦、64 幅原图"
+    },
+    {
+      "file": "倪海厦天机道.pdf",
+      "category": "天纪",
+      "pages": 75,
+      "chars": 63476,
+      "moduleTarget": "bagua, hexagrams64, wuxing, tianji",
+      "itemCountLabel": "8 卦、64 世应表、144 命身格"
+    },
+    {
+      "file": "倪海厦地脉道.pdf",
+      "category": "天纪",
+      "pages": 65,
+      "chars": 30854,
+      "moduleTarget": "hexagrams64, tianji",
+      "itemCountLabel": "64 卦阳宅解"
+    },
+    {
+      "file": "文稿/天纪天机道听课笔记，精彩绝伦.doc",
+      "category": "天纪",
+      "pages": null,
+      "chars": 16343,
+      "moduleTarget": "bagua, wuxing, tianji",
+      "itemCountLabel": "13 南北斗主星"
+    },
+    {
+      "file": "文稿/倪海厦人纪系列之伤寒论.pdf",
+      "category": "人纪",
+      "pages": 209,
+      "chars": 246742,
+      "moduleTarget": "shanghanlun",
+      "itemCountLabel": "386 条"
+    },
+    {
+      "file": "文稿/倪海厦人纪系列之金匮要略.pdf",
+      "category": "人纪",
+      "pages": 419,
+      "chars": 340922,
+      "moduleTarget": "jingui",
+      "itemCountLabel": "24 篇（含续伤寒篇）"
+    },
+    {
+      "file": "文稿/倪海厦人纪系列之神农本草经.pdf",
+      "category": "人纪",
+      "pages": 154,
+      "chars": 206308,
+      "moduleTarget": "shennong, wuxing",
+      "itemCountLabel": "385 个药目"
+    },
+    {
+      "file": "文稿/倪海厦人纪系列之黄帝内经.pdf",
+      "category": "人纪",
+      "pages": 461,
+      "chars": 206624,
+      "moduleTarget": "neijing, wuxing",
+      "itemCountLabel": "73 篇"
+    },
+    {
+      "file": "文稿/倪海厦先生医案.pdf",
+      "category": "地纪与临床",
+      "pages": 93,
+      "chars": 164107,
+      "moduleTarget": "clinical",
+      "itemCountLabel": "107 则日期条目"
+    },
+    {
+      "file": "文稿/倪海厦传统中医跟诊过程.doc",
+      "category": "地纪与临床",
+      "pages": null,
+      "chars": 47836,
+      "moduleTarget": "clinical",
+      "itemCountLabel": "5 节"
+    },
+    {
+      "file": "文稿/倪海厦地纪日记0-7.doc",
+      "category": "地纪与临床",
+      "pages": null,
+      "chars": 14930,
+      "moduleTarget": "clinical",
+      "itemCountLabel": "8 篇"
+    }
+  ],
+  "excludedFiles": [
+    {
+      "file": "文稿/cov001.pdg",
+      "reason": "无关书籍《唐卡的故事之男女双修》的封面扫描件"
+    },
+    {
+      "file": "文稿/cov002.pdg",
+      "reason": "无关书籍《唐卡的故事之男女双修》的封面扫描件"
+    },
+    {
+      "file": "文稿/leg001.pdg",
+      "reason": "无关书籍《唐卡的故事之男女双修》的版权页扫描件"
+    }
+  ],
+  "totals": {
+    "documentsIncluded": 11,
+    "hexagrams": 64,
+    "hexagramImages": 64,
+    "shanghanClauses": 386,
+    "jinguiChapters": 24,
+    "shennongHerbs": 385,
+    "neijingChapters": 73,
+    "clinicalCases": 107,
+    "dijiEntries": 8
+  }
+}
