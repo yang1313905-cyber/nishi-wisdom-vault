@@ -58,6 +58,12 @@ const SIXTY_JIAZI: string[] = Array.from({ length: 60 }, (_, i) => {
   return `${STEMS[i % 10]}${BRANCHES[i % 12]}`;
 });
 
+// 紫微十二宫逆排名称（与《天纪听课笔记》p.1 及《天机道》一致）
+const TWELVE_PALACE_ORDER = [
+  '命宫', '兄弟宫', '夫妻宫', '子女宫', '财帛宫', '疾厄宫',
+  '迁移宫', '仆役宫', '官禄宫', '田宅宫', '福德宫', '父母宫',
+] as const;
+
 // 紫微十二宫标准外框布局（4×4 外圈，中间 2×2 为中宫信息区）
 const ZIWEI_GRID_CELLS: Array<string | null> = [
   '巳', '午', '未', '申',
@@ -1012,17 +1018,20 @@ export function TianjiWorkbench({
                   const info = palaceInfoByBranch.get(branch);
                   const isMing = mingShenRes.ming === branch;
                   const isShen = mingShenRes.shen === branch;
+                  const mingIdx = BRANCHES.indexOf(mingShenRes.ming as (typeof BRANCHES)[number]);
+                  const curIdx = BRANCHES.indexOf(branch as (typeof BRANCHES)[number]);
+                  const dynamicPalaceName =
+                    TWELVE_PALACE_ORDER[((mingIdx - curIdx) % 12 + 12) % 12];
                   const sf = mingShenRes.sanfangSizheng;
                   let sfRole = '';
                   if (isMing) sfRole = '命宫';
-                  else if (sf.duiGong === branch) sfRole = '迁移(对宫)';
-                  else if (sf.caibo === branch) sfRole = '财帛(三合)';
-                  else if (sf.guanlu === branch) sfRole = '官禄(三合)';
+                  else if (sf.duiGong === branch) sfRole = '对宫';
+                  else if (sf.caibo === branch || sf.guanlu === branch) sfRole = '三合';
 
                   return (
                     <div
                       key={branch}
-                      className="flex min-h-[96px] flex-col justify-between rounded-xl p-2.5 text-xs"
+                      className="flex min-h-[104px] flex-col justify-between rounded-xl p-2.5 text-xs"
                       style={{
                         background: isMing
                           ? 'var(--accent-cinnabar-soft)'
@@ -1036,10 +1045,24 @@ export function TianjiWorkbench({
                             : '1px solid var(--border-hairline)',
                       }}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-serif-cn text-base font-bold">
-                          {branch}
-                        </span>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-baseline gap-1">
+                          <span className="font-serif-cn text-base font-bold">
+                            {branch}
+                          </span>
+                          <span
+                            className="text-[11px] font-semibold"
+                            style={{
+                              color: isMing
+                                ? 'var(--accent-cinnabar)'
+                                : sfRole
+                                  ? 'var(--accent-gold)'
+                                  : 'var(--ink-primary)',
+                            }}
+                          >
+                            {dynamicPalaceName}
+                          </span>
+                        </div>
                         <div className="flex gap-1">
                           {isShen && (
                             <span
@@ -1052,13 +1075,11 @@ export function TianjiWorkbench({
                               身
                             </span>
                           )}
-                          {sfRole && (
+                          {sfRole && !isMing && (
                             <span
                               className="rounded px-1.5 py-0.5 text-[10px] font-bold"
                               style={{
-                                background: isMing
-                                  ? 'var(--accent-cinnabar)'
-                                  : 'var(--accent-gold)',
+                                background: 'var(--accent-gold)',
                                 color: '#fff',
                               }}
                             >

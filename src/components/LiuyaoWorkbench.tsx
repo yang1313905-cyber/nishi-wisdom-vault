@@ -142,6 +142,8 @@ export function LiuyaoWorkbench({
     const target = hexByNum.get(hexNumber);
     if (!target) return;
     setYaos(linesToStaticFourSymbols(target.lines));
+    setCoinHistory([null, null, null, null, null, null]);
+    setNextCoinSlot(0);
     setInspectTarget('primary');
   };
 
