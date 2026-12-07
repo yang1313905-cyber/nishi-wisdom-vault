@@ -141,10 +141,10 @@ export function BaguaCompassModule({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             {/* 先天/后天切换 */}
             <div
-              className="inline-flex rounded-xl p-1"
+              className="grid w-full grid-cols-3 rounded-xl p-1 sm:inline-flex sm:w-auto"
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-hairline)',
@@ -161,7 +161,7 @@ export function BaguaCompassModule({
                   key={opt.id}
                   type="button"
                   onClick={() => setSystem(opt.id)}
-                  className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                  className="min-h-[36px] cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition sm:px-3"
                   style={{
                     background:
                       system === opt.id ? 'var(--bg-surface)' : 'transparent',
@@ -180,7 +180,7 @@ export function BaguaCompassModule({
 
             {/* 单卦研习 vs 两两组合 */}
             <div
-              className="inline-flex rounded-xl p-1"
+              className="grid w-full grid-cols-2 rounded-xl p-1 sm:inline-flex sm:w-auto"
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-hairline)',
@@ -189,7 +189,7 @@ export function BaguaCompassModule({
               <button
                 type="button"
                 onClick={() => setMode('inspect')}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                className="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
                 style={{
                   background:
                     mode === 'inspect' ? 'var(--accent-jade)' : 'transparent',
@@ -202,7 +202,7 @@ export function BaguaCompassModule({
               <button
                 type="button"
                 onClick={() => setMode('combine')}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                className="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
                 style={{
                   background:
                     mode === 'combine'
@@ -221,8 +221,8 @@ export function BaguaCompassModule({
 
       {/* 主体：左侧超大 SVG 八卦图 + 右侧实时解读与合成面板 */}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,640px)_1fr]">
-        {/* 超大交互式八卦罗盘 */}
-        <div className="wisdom-card flex flex-col items-center p-4 sm:p-6">
+        {/* 超大交互式八卦罗盘（手机端紧凑内边距，占满屏宽便于点选） */}
+        <div className="wisdom-card flex flex-col items-center p-2.5 sm:p-6">
           <div className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 text-xs">
             <span style={{ color: 'var(--ink-muted)' }}>
               {mode === 'combine'
@@ -954,13 +954,16 @@ export function BaguaCompassModule({
           <SourceBadge label="《人间道》·《地脉道》·《天机道》64 卦全索引" />
         </div>
 
+        <div className="mb-2 text-[11px] sm:hidden" style={{ color: 'var(--ink-muted)' }}>
+          ← 左右滑动查看完整 8×8 重卦矩阵 →
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-center text-xs">
+          <table className="w-full min-w-[600px] border-collapse text-center text-xs">
             <thead>
               <tr>
                 <th
-                  className="p-2 text-left"
-                  style={{ color: 'var(--ink-muted)' }}
+                  className="sticky left-0 z-10 p-2 text-left"
+                  style={{ color: 'var(--ink-muted)', background: 'var(--bg-surface)' }}
                 >
                   上 \ 下
                 </th>
@@ -974,7 +977,10 @@ export function BaguaCompassModule({
             <tbody>
               {baguaList.map((row) => (
                 <tr key={row.key}>
-                  <th className="p-2 text-left font-serif-cn font-bold whitespace-nowrap">
+                  <th
+                    className="sticky left-0 z-10 p-2 text-left font-serif-cn font-bold whitespace-nowrap"
+                    style={{ background: 'var(--bg-surface)' }}
+                  >
                     {row.symbol} {row.name}({row.nature})
                   </th>
                   {baguaList.map((col) => {

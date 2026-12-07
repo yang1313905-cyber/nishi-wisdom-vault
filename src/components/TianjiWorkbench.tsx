@@ -302,10 +302,10 @@ export function TianjiWorkbench({
             </div>
 
             {/* 右侧：可交互九宫阳宅平面图（下卦方位） */}
-            <div className="wisdom-card p-5">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="wisdom-card p-3 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
                 <div>
-                  <h2 className="font-serif-cn text-lg font-bold">
+                  <h2 className="font-serif-cn text-base font-bold sm:text-lg">
                     第二步：点选卧室所在阳宅方位（下卦 · 后天九宫）
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
@@ -316,30 +316,30 @@ export function TianjiWorkbench({
                 <SourceBadge source={tianji.dimaidaoPrefaceAndGeo.source} />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
                 {JIUGONG_GRID.map((cell) => {
                   if (cell === 'center') {
                     const p = baguaMap.get(personKey);
                     return (
                       <div
                         key="center"
-                        className="flex flex-col items-center justify-center rounded-2xl p-4 text-center"
+                        className="flex flex-col items-center justify-center rounded-xl p-2 text-center sm:rounded-2xl sm:p-4"
                         style={{
                           background: 'var(--accent-gold-soft)',
                           border: '1.5px dashed var(--accent-gold)',
                         }}
                       >
                         <Compass
-                          className="h-6 w-6"
+                          className="h-4 w-4 sm:h-6 sm:w-6"
                           style={{ color: 'var(--accent-gold)' }}
                         />
-                        <div className="font-serif-cn mt-1 text-sm font-bold">
-                          中宫（宅心）
+                        <div className="font-serif-cn mt-1 text-xs font-bold sm:text-sm">
+                          中宫
                         </div>
-                        <div className="mt-1 text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                          当前人物：{p?.houtian.familyRole}（{p?.name}）
+                        <div className="mt-0.5 text-[10px] leading-tight sm:mt-1 sm:text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
+                          {p?.houtian.familyRole}({p?.name})
                         </div>
-                        <div className="mt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                        <div className="mt-0.5 hidden text-[11px] sm:block" style={{ color: 'var(--ink-muted)' }}>
                           上南 · 下北 · 左东 · 右西
                         </div>
                       </div>
@@ -356,7 +356,7 @@ export function TianjiWorkbench({
                       key={cell}
                       type="button"
                       onClick={() => setDirKey(cell)}
-                      className="flex cursor-pointer flex-col justify-between rounded-2xl p-3.5 text-left transition"
+                      className="flex min-w-0 cursor-pointer flex-col justify-between rounded-xl p-2 text-left transition sm:rounded-2xl sm:p-3.5"
                       style={{
                         background: isSelected
                           ? 'var(--accent-jade-soft)'
@@ -366,24 +366,33 @@ export function TianjiWorkbench({
                           : '1px solid var(--border-hairline)',
                       }}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold" style={{ color: 'var(--ink-secondary)' }}>
-                          {dirBagua?.houtian.direction} · {dirBagua?.name}位
+                      <div className="flex flex-wrap items-center justify-between gap-0.5 sm:gap-1">
+                        <span className="text-[10px] font-bold sm:text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                          {dirBagua?.houtian.direction}·{dirBagua?.name}
                         </span>
                         {isHomePosition && (
-                          <span className="seal-tag">本位</span>
+                          <span
+                            className="rounded px-1 py-0.2 text-[9px] font-semibold sm:px-1.5 sm:text-[10px]"
+                            style={{
+                              background: 'var(--accent-cinnabar-soft)',
+                              color: 'var(--accent-cinnabar)',
+                              border: '1px solid var(--accent-cinnabar)',
+                            }}
+                          >
+                            本位
+                          </span>
                         )}
                       </div>
-                      <div className="my-2 flex items-center gap-2">
-                        <span className="text-2xl leading-none">
+                      <div className="my-1 flex flex-col items-start gap-0.5 sm:my-2 sm:flex-row sm:items-center sm:gap-2">
+                        <span className="text-xl leading-none sm:text-2xl">
                           {preview?.hexagram.unicode}
                         </span>
-                        <div>
-                          <div className="font-serif-cn text-base font-bold">
+                        <div className="min-w-0">
+                          <div className="font-serif-cn truncate text-xs font-bold sm:text-base">
                             {preview?.hexagram.name}
                           </div>
-                          <div className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                            本宫主：{dirBagua?.houtian.familyRole}
+                          <div className="truncate text-[10px] sm:text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                            {dirBagua?.houtian.familyRole}位
                           </div>
                         </div>
                       </div>
@@ -497,7 +506,7 @@ export function TianjiWorkbench({
             </div>
 
             {/* 四柱与命造参数表单 */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-7">
               {(
                 [
                   { key: 'yearPillar', label: '年柱（立春换年）' },
@@ -968,10 +977,10 @@ export function TianjiWorkbench({
             </div>
 
             {/* 右侧：紫微十二宫可视化方盘（联动三方四正 + 身体部位 + 十二经脉） */}
-            <div className="wisdom-card p-5">
+            <div className="wisdom-card p-3 sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-serif-cn text-lg font-bold">
+                  <h2 className="font-serif-cn text-base font-bold sm:text-lg">
                     紫微斗数十二宫 · 三方四正 · 身体部位与十二经脉对照盘
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
@@ -981,32 +990,32 @@ export function TianjiWorkbench({
                 <SourceBadge source={tianji.ziweiNotes.source} />
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-1 sm:gap-2">
                 {ZIWEI_GRID_CELLS.map((branch, idx) => {
                   if (branch === null) {
                     if (idx === 5) {
                       return (
                         <div
                           key="ziwei-center"
-                          className="col-span-2 row-span-2 flex flex-col items-center justify-center rounded-2xl p-4 text-center"
+                          className="col-span-2 row-span-2 flex flex-col items-center justify-center rounded-xl p-2 text-center sm:rounded-2xl sm:p-4"
                           style={{
                             background: 'var(--bg-elevated)',
                             border: '1px dashed var(--border-strong)',
                           }}
                         >
-                          <div className="font-serif-cn text-lg font-bold">
-                            三方四正总览
+                          <div className="font-serif-cn text-sm font-bold sm:text-lg">
+                            三方四正
                           </div>
-                          <div className="mt-2 space-y-1 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                          <div className="mt-1 space-y-0.5 text-[10px] sm:mt-2 sm:space-y-1 sm:text-xs" style={{ color: 'var(--ink-secondary)' }}>
                             <div>
-                              农历 {lunarMonth} 月 {birthBranch} 时生
+                              农历 {lunarMonth} 月 {birthBranch} 时
                             </div>
                             <div>
-                              命宫：<strong>{mingShenRes.ming}</strong> · 身宫：
+                              命 <strong>{mingShenRes.ming}</strong> · 身{' '}
                               <strong>{mingShenRes.shen}</strong>
                             </div>
-                            <div className="pt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                              红框=命宫 · 金框=三方四正(财帛/迁移/官禄) · 青标=身宫
+                            <div className="pt-0.5 text-[9px] leading-tight sm:pt-1 sm:text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                              红=命 · 金=三方四正 · 青=身
                             </div>
                           </div>
                         </div>
@@ -1031,7 +1040,7 @@ export function TianjiWorkbench({
                   return (
                     <div
                       key={branch}
-                      className="flex min-h-[104px] flex-col justify-between rounded-xl p-2.5 text-xs"
+                      className="flex min-h-[78px] min-w-0 flex-col justify-between rounded-lg p-1.5 text-[10px] sm:min-h-[104px] sm:rounded-xl sm:p-2.5 sm:text-xs"
                       style={{
                         background: isMing
                           ? 'var(--accent-cinnabar-soft)'
@@ -1045,13 +1054,13 @@ export function TianjiWorkbench({
                             : '1px solid var(--border-hairline)',
                       }}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-baseline gap-1">
-                          <span className="font-serif-cn text-base font-bold">
+                      <div className="flex flex-wrap items-center justify-between gap-0.5">
+                        <div className="flex flex-wrap items-baseline gap-0.5 sm:gap-1">
+                          <span className="font-serif-cn text-xs font-bold sm:text-base">
                             {branch}
                           </span>
                           <span
-                            className="text-[11px] font-semibold"
+                            className="text-[9px] font-semibold sm:text-[11px]"
                             style={{
                               color: isMing
                                 ? 'var(--accent-cinnabar)'
@@ -1060,13 +1069,14 @@ export function TianjiWorkbench({
                                   : 'var(--ink-primary)',
                             }}
                           >
-                            {dynamicPalaceName}
+                            {dynamicPalaceName.replace('宫', '')}
+                            <span className="hidden sm:inline">宫</span>
                           </span>
                         </div>
-                        <div className="flex gap-1">
+                        <div className="flex gap-0.5">
                           {isShen && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                              className="rounded px-1 py-0.2 text-[8px] font-bold sm:px-1.5 sm:text-[10px]"
                               style={{
                                 background: 'var(--accent-jade)',
                                 color: '#fff',
@@ -1077,7 +1087,7 @@ export function TianjiWorkbench({
                           )}
                           {sfRole && !isMing && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                              className="hidden rounded px-1.5 py-0.5 text-[10px] font-bold sm:inline"
                               style={{
                                 background: 'var(--accent-gold)',
                                 color: '#fff',
@@ -1088,9 +1098,19 @@ export function TianjiWorkbench({
                           )}
                         </div>
                       </div>
-                      <div className="mt-1 space-y-0.5 text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                        {info?.meridian && <div>经脉：{info.meridian}</div>}
-                        {info?.bodyPart && <div>部位：{info.bodyPart}</div>}
+                      <div className="mt-1 space-y-0.5 text-[9px] leading-tight sm:text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
+                        {info?.meridian && (
+                          <div className="truncate">
+                            <span className="hidden sm:inline">经脉：</span>
+                            {info.meridian}
+                          </div>
+                        )}
+                        {info?.bodyPart && (
+                          <div className="truncate">
+                            <span className="hidden sm:inline">部位：</span>
+                            {info.bodyPart}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

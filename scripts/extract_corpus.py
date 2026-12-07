@@ -684,16 +684,20 @@ def ren_sections(pdf, images):
         figures = page.get_image_info(xrefs=True)
         require(len(figures) == 1 and figures[0]["xref"] > 0, f"{title} 原书图片位于 p.{start}，无法唯一定位")
         figure = figures[0]
-        pix = pymupdf.Pixmap(pdf.document, figure["xref"])
         a, b, c, d, _, _ = figure["transform"]
         require(a > 0 and abs(b) < 0.01 and abs(c) < 0.01 and d != 0,
                 f"{title} p.{start} 原图坐标矩阵无法无损转正")
-        # The PDF draws these bitmap objects with a negative y scale. Preserve
-        # their native pixels while applying the displayed orientation.
-        if d < 0:
-            samples = pix.samples
-            rows = [samples[i:i + pix.stride] for i in range(0, len(samples), pix.stride)]
-            pix = pymupdf.Pixmap(pix.colorspace, pix.width, pix.height, b"".join(reversed(rows)), pix.alpha)
+        # Render the exact image bounding box directly from the PDF page at 2.5x
+        # scale (grayscale, white background, alpha=False) so all 1-bit masks,
+        # indexed palettes, and PDF flip transforms composite identically to the
+        # printed book and stay sharp on Retina mobile screens.
+        clip_rect = pymupdf.Rect(figure["bbox"])
+        pix = page.get_pixmap(
+            matrix=pymupdf.Matrix(2.5, 2.5),
+            clip=clip_rect,
+            colorspace=pymupdf.csGRAY,
+            alpha=False,
+        )
         pix.save(images / image_name)
         display = positions(lines, r"^(?:[卦圭]?圖[中内內曰]?[：:]?|[卦圭]?图中[：:]?)$")
         interpretation = positions(lines, r"^[卦圭]?[圖图][象像][解觧]$")

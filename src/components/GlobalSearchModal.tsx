@@ -270,7 +270,7 @@ export function GlobalSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-16 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-3 pt-4 backdrop-blur-xs sm:px-4 sm:pt-16"
       onClick={onClose}
     >
       <div
@@ -279,7 +279,7 @@ export function GlobalSearchModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="flex items-center gap-3 px-4 py-3.5"
+          className="flex items-center gap-2.5 px-3.5 py-3 sm:gap-3 sm:px-4 sm:py-3.5"
           style={{ borderBottom: '1px solid var(--border-hairline)' }}
         >
           <Search className="h-5 w-5 shrink-0" style={{ color: 'var(--accent-cinnabar)' }} />
@@ -288,19 +288,20 @@ export function GlobalSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="横跨 11 份倪师文献搜索：卦名、方剂、症状、本草、紫微星曜（如 桂枝汤、水雷屯、附子、太阴）"
-            className="w-full bg-transparent text-sm outline-none"
+            placeholder="搜卦名、方剂、症状、本草、星曜..."
+            className="w-full bg-transparent text-base outline-none sm:text-sm"
           />
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-lg p-1 hover:opacity-75"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:opacity-75"
+            aria-label="关闭搜索"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto p-3">
+        <div className="max-h-[76dvh] overflow-y-auto p-3 sm:max-h-[65vh]">
           {!query.trim() ? (
             <div className="space-y-3 p-4 text-xs" style={{ color: 'var(--ink-muted)' }}>
               <div>试试输入热门关键词立即跨典籍检索：</div>

@@ -209,7 +209,7 @@ export function LiuyaoWorkbench({
               </span>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
               <StepCard
                 step="01"
                 title="静心定问"

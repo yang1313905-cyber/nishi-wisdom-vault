@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Compass,
   FileText,
   Home,
   Layers,
+  RefreshCw,
   Sparkles,
+  X,
+  ZoomIn,
 } from 'lucide-react';
+import { assetUrl } from '../hooks/useWisdomData';
 import type { BaguaItem, Hexagram64 } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
 import { SourceBadge } from './SourceBadge';
@@ -37,6 +41,23 @@ export function HexagramManualCard({
   const [selectedYao, setSelectedYao] = useState<number | null>(
     movingPositions.length > 0 ? movingPositions[0] : null,
   );
+  const [imgAttempt, setImgAttempt] = useState(0);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    setImgAttempt(0);
+    setImgFailed(false);
+  }, [hexagram.number, hexagram.imagePath]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen]);
 
   const baguaMap = new Map(baguaList.map((b) => [b.key, b]));
   const upper = baguaMap.get(hexagram.upperTrigram);
@@ -47,21 +68,33 @@ export function HexagramManualCard({
     movingSet.has(y.position),
   );
 
+  const resolvedImgSrc = hexagram.imagePath
+    ? `${assetUrl(hexagram.imagePath)}${imgAttempt > 0 ? `?r=${imgAttempt}` : ''}`
+    : null;
+
+  const handleImageError = () => {
+    if (imgAttempt < 1) {
+      setImgAttempt((n) => n + 1);
+    } else {
+      setImgFailed(true);
+    }
+  };
+
   return (
     <div className="wisdom-card overflow-hidden">
       {/* 头部总览：古卦图 + 卦画 + 核心元信息 */}
       <div
-        className="p-5 sm:p-6"
+        className="p-4 sm:p-6"
         style={{
           borderBottom: '1px solid var(--border-hairline)',
           background:
             'linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%)',
         }}
       >
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex items-start gap-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-5">
+          <div className="flex items-start gap-3.5 sm:gap-5">
             <div
-              className="flex flex-col items-center justify-center rounded-xl p-3.5"
+              className="flex shrink-0 flex-col items-center justify-center rounded-xl p-2.5 sm:p-3.5"
               style={{
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-hairline)',
@@ -74,7 +107,7 @@ export function HexagramManualCard({
                 size="md"
               />
               <span
-                className="font-mono-cn mt-2 text-xs"
+                className="font-mono-cn mt-2 text-[11px] sm:text-xs"
                 style={{ color: 'var(--ink-muted)' }}
               >
                 第 {String(hexagram.number).padStart(2, '0')} 卦
@@ -82,13 +115,13 @@ export function HexagramManualCard({
             </div>
 
             <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <h2 className="font-serif-cn text-2xl font-bold tracking-wide sm:text-3xl">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <h2 className="font-serif-cn text-xl font-bold tracking-wide sm:text-3xl">
                   {hexagram.unicode} {hexagram.name}
                 </h2>
                 {hexagram.traditionalName !== hexagram.name && (
                   <span
-                    className="font-serif-cn text-sm"
+                    className="font-serif-cn text-xs sm:text-sm"
                     style={{ color: 'var(--ink-muted)' }}
                   >
                     原书题：{hexagram.traditionalName}
@@ -96,7 +129,7 @@ export function HexagramManualCard({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:gap-2 sm:text-xs">
                 <span className="seal-tag">
                   上{upper?.name}({upper?.nature}) · 下{lower?.name}({lower?.nature})
                 </span>
@@ -146,7 +179,7 @@ export function HexagramManualCard({
                     <button
                       type="button"
                       onClick={() => onJumpToHexagram?.(mutualHexagram.number)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition hover:opacity-85"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:opacity-85"
                       style={{
                         background: 'var(--bg-surface)',
                         border: '1px solid var(--border-strong)',
@@ -163,7 +196,7 @@ export function HexagramManualCard({
                     <button
                       type="button"
                       onClick={() => onJumpToHexagram?.(changedHexagram.number)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition hover:opacity-85"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:opacity-85"
                       style={{
                         background: 'var(--accent-cinnabar-soft)',
                         border: '1px solid var(--accent-cinnabar)',
@@ -181,27 +214,59 @@ export function HexagramManualCard({
             </div>
           </div>
 
-          {/* 原书古卦图 */}
-          {hexagram.imagePath && (
-            <div className="shrink-0">
+          {/* 原书高清古卦图（支持点击放大全屏看图 + 失败重试） */}
+          {resolvedImgSrc && (
+            <div className="w-full shrink-0 lg:w-auto">
               <div
                 className="overflow-hidden rounded-xl p-2"
                 style={{
-                  background: '#fffdf8',
+                  background: '#ffffff',
                   border: '1px solid var(--border-hairline)',
                 }}
               >
-                <img
-                  src={hexagram.imagePath}
-                  alt={`${hexagram.name} 原书卦图`}
-                  className="h-32 w-auto rounded-lg object-contain sm:h-36"
-                  loading="lazy"
-                />
+                {!imgFailed ? (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    className="group relative block w-full cursor-zoom-in overflow-hidden rounded-lg bg-white text-left"
+                    title="点击放大查看高清原书古卦图"
+                  >
+                    <img
+                      src={resolvedImgSrc}
+                      alt={`${hexagram.name} 原书卦图`}
+                      decoding="async"
+                      onError={handleImageError}
+                      className="mx-auto max-h-48 w-full rounded-lg object-contain sm:h-40 sm:w-auto"
+                    />
+                    <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white opacity-90 transition sm:opacity-0 sm:group-hover:opacity-100">
+                      <ZoomIn className="h-3 w-3" />
+                      放大
+                    </span>
+                  </button>
+                ) : (
+                  <div className="flex h-32 w-full flex-col items-center justify-center gap-2 rounded-lg bg-[#f6f2e9] px-4 text-center sm:w-52">
+                    <span className="text-xs text-[#564e44]">
+                      {hexagram.name}古卦图加载失败
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImgFailed(false);
+                        setImgAttempt((n) => n + 1);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-white"
+                      style={{ background: '#b63b2a' }}
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      重新加载
+                    </button>
+                  </div>
+                )}
                 <div
-                  className="mt-1 text-center text-[11px]"
+                  className="mt-1.5 text-center text-[11px]"
                   style={{ color: '#564e44' }}
                 >
-                  《人间道》原书古卦图 · 第 {hexagram.renjiandao.pageStart} 页
+                  《人间道》原书古卦图 · 第 {hexagram.renjiandao.pageStart} 页（点击放大）
                 </div>
               </div>
             </div>
@@ -209,15 +274,15 @@ export function HexagramManualCard({
         </div>
       </div>
 
-      {/* 导航页签 */}
+      {/* 导航页签（手机端支持单行横向平滑滚动） */}
       <div
-        className="flex flex-wrap gap-1 px-4 pt-3"
+        className="no-scrollbar flex gap-1 overflow-x-auto px-3 pt-2.5 sm:px-4 sm:pt-3"
         style={{ borderBottom: '1px solid var(--border-hairline)' }}
       >
         {[
-          { id: 'renjiandao' as const, label: '人间道 · 卦辞与六爻', icon: Sparkles },
+          { id: 'renjiandao' as const, label: '人间道 · 卦辞六爻', icon: Sparkles },
           { id: 'dimaidao' as const, label: '地脉道 · 阳宅论断', icon: Home },
-          { id: 'najia' as const, label: '天机道 · 纳甲世应六亲', icon: Compass },
+          { id: 'najia' as const, label: '天机道 · 纳甲世应', icon: Compass },
           { id: 'fulltext' as const, label: '原书全文核对', icon: FileText },
         ].map((item) => {
           const Icon = item.icon;
@@ -227,7 +292,7 @@ export function HexagramManualCard({
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-t-lg px-3.5 py-2.5 text-sm font-medium transition"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg px-3 py-2.5 text-xs font-medium whitespace-nowrap transition sm:px-3.5 sm:text-sm"
               style={{
                 color: active ? 'var(--accent-cinnabar)' : 'var(--ink-secondary)',
                 borderBottom: active
@@ -236,7 +301,7 @@ export function HexagramManualCard({
                 background: active ? 'var(--bg-elevated)' : 'transparent',
               }}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               {item.label}
             </button>
           );
@@ -244,19 +309,19 @@ export function HexagramManualCard({
       </div>
 
       {/* 页签内容区 */}
-      <div className="space-y-5 p-5 sm:p-6">
+      <div className="space-y-4 p-4 sm:space-y-5 sm:p-6">
         {tab === 'renjiandao' && (
           <>
             {/* 若有动爻，置顶高亮展示说明书直达卡片 */}
             {movingYaoItems.length > 0 && (
               <div
-                className="space-y-3 rounded-xl p-4"
+                className="space-y-3 rounded-xl p-3.5 sm:p-4"
                 style={{
                   background: 'var(--accent-cinnabar-soft)',
                   border: '1px solid var(--accent-cinnabar)',
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3
                     className="font-serif-cn text-base font-bold"
                     style={{ color: 'var(--accent-cinnabar)' }}
@@ -269,7 +334,7 @@ export function HexagramManualCard({
                   {movingYaoItems.map((item) => (
                     <div
                       key={`${item.position}-${item.label}`}
-                      className="rounded-lg p-3.5"
+                      className="rounded-lg p-3 sm:p-3.5"
                       style={{ background: 'var(--bg-surface)' }}
                     >
                       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -290,7 +355,7 @@ export function HexagramManualCard({
                       )}
                       {item.commentary && (
                         <p
-                          className="mt-1.5 whitespace-pre-line text-sm leading-relaxed"
+                          className="mt-1.5 whitespace-pre-line text-sm leading-7"
                           style={{ color: 'var(--ink-secondary)' }}
                         >
                           {item.commentary}
@@ -306,7 +371,7 @@ export function HexagramManualCard({
             {(hexagram.renjiandao.pictureDescription ||
               hexagram.renjiandao.pictureInterpretations.length > 0) && (
               <div
-                className="space-y-3 rounded-xl p-4"
+                className="space-y-3 rounded-xl p-3.5 sm:p-4"
                 style={{
                   background: 'var(--bg-elevated)',
                   border: '1px solid var(--border-hairline)',
@@ -349,7 +414,7 @@ export function HexagramManualCard({
             {/* 卦辞总义 */}
             {hexagram.renjiandao.guaCi && (
               <div
-                className="rounded-xl p-4"
+                className="rounded-xl p-3.5 sm:p-4"
                 style={{
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border-hairline)',
@@ -369,12 +434,12 @@ export function HexagramManualCard({
 
             {/* 六爻逐爻卡片 */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <h3 className="font-serif-cn text-base font-bold">
                   六爻辞与倪师《人间道》逐爻解说
                 </h3>
                 <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  点击任意一爻可在左侧卦画高亮定位
+                  点击任意一爻可在上方卦画高亮定位
                 </span>
               </div>
               {hexagram.renjiandao.yaoList.length > 0 ? (
@@ -386,7 +451,7 @@ export function HexagramManualCard({
                       <div
                         key={`${yao.position}-${yao.label}`}
                         onClick={() => setSelectedYao(yao.position)}
-                        className="cursor-pointer rounded-xl p-4 transition"
+                        className="cursor-pointer rounded-xl p-3.5 transition sm:p-4"
                         style={{
                           background: isMoving
                             ? 'var(--accent-cinnabar-soft)'
@@ -464,7 +529,7 @@ export function HexagramManualCard({
         {tab === 'dimaidao' && (
           <div className="space-y-4">
             <div
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-4"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3.5 sm:p-4"
               style={{
                 background: 'var(--accent-jade-soft)',
                 border: '1px solid var(--accent-jade)',
@@ -488,7 +553,7 @@ export function HexagramManualCard({
 
             {hexagram.dimaidao.summary && (
               <div
-                className="rounded-xl p-4 text-sm leading-7"
+                className="rounded-xl p-3.5 text-sm leading-7 sm:p-4"
                 style={{
                   background: 'var(--bg-elevated)',
                   color: 'var(--ink-primary)',
@@ -551,11 +616,14 @@ export function HexagramManualCard({
                   六爻纳甲干支 · 六亲 · 世应排盘（对照《天机道》原表）
                 </h3>
               </div>
-              <SourceBadge source={hexagram.tianjidaoShiYing.source} />
+              <SourceBadge
+                source={hexagram.tianjidaoShiYing.source}
+                className="max-w-full"
+              />
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table className="w-full min-w-[320px] border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr
                     style={{
@@ -563,11 +631,11 @@ export function HexagramManualCard({
                       color: 'var(--ink-secondary)',
                     }}
                   >
-                    <th className="rounded-tl-lg px-3 py-2.5 text-left">爻位</th>
-                    <th className="px-3 py-2.5 text-center">卦画</th>
-                    <th className="px-3 py-2.5 text-left">六亲</th>
-                    <th className="px-3 py-2.5 text-left">纳甲干支</th>
-                    <th className="rounded-tr-lg px-3 py-2.5 text-left">世 / 应</th>
+                    <th className="rounded-tl-lg px-2.5 py-2.5 text-left sm:px-3">爻位</th>
+                    <th className="px-2 py-2.5 text-center sm:px-3">卦画</th>
+                    <th className="px-2 py-2.5 text-left sm:px-3">六亲</th>
+                    <th className="px-2 py-2.5 text-left sm:px-3">纳甲干支</th>
+                    <th className="rounded-tr-lg px-2 py-2.5 text-left sm:px-3">世/应</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -588,30 +656,30 @@ export function HexagramManualCard({
                               : 'transparent',
                         }}
                       >
-                        <td className="px-3 py-2.5 font-medium">
+                        <td className="px-2.5 py-2.5 font-medium whitespace-nowrap sm:px-3">
                           {YAO_POS_LABELS[idx]}
                           {isMoving && (
                             <span
-                              className="ml-1.5 text-xs font-bold"
+                              className="ml-1 text-xs font-bold"
                               style={{ color: 'var(--accent-cinnabar)' }}
                             >
                               动
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-center">
+                        <td className="px-2 py-2.5 text-center sm:px-3">
                           <div className="inline-flex items-center justify-center">
                             <HexagramGlyph lines={[hexagram.lines[idx]]} size="sm" />
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 font-semibold">
+                        <td className="px-2 py-2.5 font-semibold whitespace-nowrap sm:px-3">
                           {hexagram.tianjidaoShiYing.sixRelatives[idx]}
                         </td>
-                        <td className="font-mono-cn px-3 py-2.5">
+                        <td className="font-mono-cn px-2 py-2.5 whitespace-nowrap sm:px-3">
                           {hexagram.tianjidaoShiYing.najiaGanZhi[idx]}
                         </td>
-                        <td className="px-3 py-2.5">
-                          {isShi && <span className="seal-tag">世爻</span>}
+                        <td className="px-2 py-2.5 whitespace-nowrap sm:px-3">
+                          {isShi && <span className="seal-tag">世</span>}
                           {isYing && (
                             <span
                               className="rounded-md px-2 py-0.5 text-xs font-medium"
@@ -620,7 +688,7 @@ export function HexagramManualCard({
                                 color: 'var(--accent-jade)',
                               }}
                             >
-                              应爻
+                              应
                             </span>
                           )}
                         </td>
@@ -636,7 +704,7 @@ export function HexagramManualCard({
         {tab === 'fulltext' && (
           <div className="grid gap-4 lg:grid-cols-2">
             <div
-              className="rounded-xl p-4"
+              className="rounded-xl p-3.5 sm:p-4"
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-hairline)',
@@ -654,7 +722,7 @@ export function HexagramManualCard({
               </pre>
             </div>
             <div
-              className="rounded-xl p-4"
+              className="rounded-xl p-3.5 sm:p-4"
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-hairline)',
@@ -674,6 +742,50 @@ export function HexagramManualCard({
           </div>
         )}
       </div>
+
+      {/* 高清古卦图放大 Lightbox 弹层 */}
+      {lightboxOpen && resolvedImgSrc && !imgFailed && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setLightboxOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${hexagram.name}原书古卦图放大`}
+        >
+          <div
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#fffdf8] p-4 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="font-serif-cn text-lg font-bold text-[#1f1b16]">
+                {hexagram.unicode} {hexagram.name} · 原书古卦图（第{' '}
+                {hexagram.renjiandao.pageStart} 页）
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-[#eae2d0] text-[#1f1b16]"
+                aria-label="关闭放大图"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-xl border border-[#e0d7c5] bg-white p-2">
+              <img
+                src={resolvedImgSrc}
+                alt={`${hexagram.name} 高清原书古卦图`}
+                className="mx-auto max-h-[62dvh] w-full object-contain"
+              />
+            </div>
+            {hexagram.renjiandao.pictureDescription && (
+              <p className="font-serif-cn mt-3 text-sm leading-relaxed text-[#564e44]">
+                <strong className="text-[#9a6d23]">原书图中注：</strong>
+                {hexagram.renjiandao.pictureDescription}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

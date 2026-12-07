@@ -130,11 +130,11 @@ export function OverviewHub({
               倪海厦先生真实文献，将原本分散的 PDF 与讲义转化为可执行、可交互的八卦罗盘、六爻起卦说明书、五行先天后天体系、阳宅/推命/紫微算演器以及人纪经方临床检索库。每一条结论均可回溯到原始文件与页码。
             </p>
 
-            <div className="flex flex-wrap gap-2.5 pt-1">
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:flex sm:flex-wrap sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate('bagua')}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
                 style={{ background: 'var(--accent-cinnabar)' }}
               >
                 <Compass className="h-4 w-4" />
@@ -143,7 +143,7 @@ export function OverviewHub({
               <button
                 type="button"
                 onClick={() => onNavigate('liuyao')}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:opacity-90"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:opacity-90"
                 style={{
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border-strong)',
@@ -156,13 +156,13 @@ export function OverviewHub({
               <button
                 type="button"
                 onClick={onOpenSearch}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition hover:opacity-90"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition hover:opacity-90"
                 style={{
                   background: 'var(--accent-gold-soft)',
                   color: 'var(--accent-gold)',
                 }}
               >
-                跨全库即时检索 (⌘K)
+                跨全库即时检索 <span className="hidden sm:inline">(⌘K)</span>
               </button>
             </div>
           </div>
@@ -291,6 +291,9 @@ export function OverviewHub({
           </span>
         </div>
 
+        <div className="mb-2 text-[11px] sm:hidden" style={{ color: 'var(--ink-muted)' }}>
+          ← 左右滑动查看完整文献核查清单 →
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-xs">
             <thead>

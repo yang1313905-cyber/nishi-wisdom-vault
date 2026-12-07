@@ -271,8 +271,8 @@ export function RenjiLibraryModule({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜方剂/症状/草药/关键词（如 桂枝汤、附子、肝）"
-              className="w-full rounded-xl py-2.5 pr-4 pl-10 text-sm outline-none"
+              placeholder="搜方剂/症状/草药/关键词..."
+              className="w-full rounded-xl py-2.5 pr-4 pl-10 text-base outline-none sm:text-sm"
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-strong)',
@@ -460,7 +460,30 @@ export function RenjiLibraryModule({
                 </div>
               ) : (
                 <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-                  <aside className="wisdom-card max-h-[680px] overflow-y-auto p-3">
+                  {/* 手机端下拉选篇，直接阅读正文 */}
+                  <div className="wisdom-card p-3 lg:hidden">
+                    <label className="block text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
+                      切换篇目（共 {jingui.data.chapters.length} 篇）
+                      <select
+                        value={activeJinguiChapter?.id ?? ''}
+                        onChange={(e) => setJgChapterId(e.target.value)}
+                        className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-base font-medium"
+                        style={{
+                          background: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--ink-primary)',
+                        }}
+                      >
+                        {jingui.data.chapters.map((ch) => (
+                          <option key={ch.id} value={ch.id}>
+                            {ch.title} (P.{ch.pageStart})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <aside className="wisdom-card hidden max-h-[680px] overflow-y-auto p-3 lg:block">
                     <div className="mb-2 flex items-center justify-between px-2">
                       <span className="text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
                         共 {jingui.data.chapters.length} 篇
@@ -651,7 +674,31 @@ export function RenjiLibraryModule({
               </div>
 
               <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-                <div className="wisdom-card max-h-[640px] overflow-y-auto p-3">
+                {/* 手机端快速选药下拉框 */}
+                <div className="wisdom-card p-3 lg:hidden">
+                  <label className="block text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
+                    快速选药（当前 {filteredHerbs.length} 味）
+                    <select
+                      value={activeHerb?.id ?? ''}
+                      onChange={(e) => setSelectedHerbId(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-base font-medium"
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-strong)',
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      {filteredHerbs.map((herb) => (
+                        <option key={herb.id} value={herb.id}>
+                          {herb.name} · {herb.grade}
+                          {herb.nature ? ` · ${herb.nature}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="wisdom-card hidden max-h-[640px] overflow-y-auto p-3 lg:block">
                   <div className="grid grid-cols-2 gap-1.5">
                     {filteredHerbs.map((herb) => {
                       const active = activeHerb?.id === herb.id;
@@ -823,7 +870,40 @@ export function RenjiLibraryModule({
                 </div>
               ) : (
                 <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-                  <aside className="wisdom-card max-h-[680px] overflow-y-auto p-3">
+                  {/* 手机端下拉选篇 + 仅看经文开关 */}
+                  <div className="wisdom-card space-y-2 p-3 lg:hidden">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold" style={{ color: 'var(--ink-muted)' }}>
+                        切换篇目（共 {neijing.data.chapters.length} 篇）
+                      </span>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={njOnlyOriginal}
+                          onChange={(e) => setNjOnlyOriginal(e.target.checked)}
+                        />
+                        仅看经文
+                      </label>
+                    </div>
+                    <select
+                      value={activeNeijingChapter?.id ?? ''}
+                      onChange={(e) => setNjChapterId(e.target.value)}
+                      className="w-full rounded-xl px-3 py-2.5 text-base font-medium"
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-strong)',
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      {neijing.data.chapters.map((ch) => (
+                        <option key={ch.id} value={ch.id}>
+                          {ch.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <aside className="wisdom-card hidden max-h-[680px] overflow-y-auto p-3 lg:block">
                     <div className="mb-2 flex items-center justify-between px-2">
                       <span className="text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
                         共 {neijing.data.chapters.length} 篇
@@ -1085,7 +1165,31 @@ export function RenjiLibraryModule({
           {clinical.error && <ErrorBox message={clinical.error} />}
           {clinical.data && (
             <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-              <aside className="wisdom-card space-y-1.5 p-3">
+              {/* 手机端横向滚动选篇 */}
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 lg:hidden">
+                {clinical.data.dijiDiary.entries.map((entry, idx) => {
+                  const active = dijiIndex === idx;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => setDijiIndex(idx)}
+                      className="shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap"
+                      style={{
+                        background: active
+                          ? 'var(--accent-gold)'
+                          : 'var(--bg-surface)',
+                        color: active ? '#fff' : 'var(--ink-primary)',
+                        border: '1px solid var(--border-strong)',
+                      }}
+                    >
+                      {entry.location || '前言'}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <aside className="wisdom-card hidden space-y-1.5 p-3 lg:block">
                 <div className="mb-2 px-2">
                   <SourceBadge source={clinical.data.dijiDiary.source} />
                 </div>

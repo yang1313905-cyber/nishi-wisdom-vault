@@ -82,7 +82,7 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
               贯通天纪（五宫五星、河图洛书、天干地支、六十花甲子纳音）与人纪（五脏六腑、五味五色、十二经脉时辰流注），并清晰区分<strong>先天（体）</strong>与<strong>后天（用）</strong>五维体系。
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {(
               [
                 { id: 'overview', label: '五行生克图谱' },
@@ -96,7 +96,7 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
                 key={t.id}
                 type="button"
                 onClick={() => setSubView(t.id)}
-                className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition"
+                className="min-h-[36px] shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap transition"
                 style={{
                   background:
                     subView === t.id

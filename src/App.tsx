@@ -50,6 +50,10 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0e1114' : '#f6f2e9');
+    }
   }, [theme]);
 
   useEffect(() => {
@@ -82,36 +86,36 @@ export default function App() {
 
   return (
     <div className="paper-bg min-h-screen">
-      {/* 顶部常驻导航栏 */}
+      {/* 顶部常驻导航栏（手机端精简单行，主导航固定在底部方便单手拇指操作） */}
       <header
-        className="sticky top-0 z-40 backdrop-blur-md"
+        className="safe-pt sticky top-0 z-40 backdrop-blur-md"
         style={{
           background:
             theme === 'dark'
-              ? 'rgba(14, 17, 20, 0.86)'
-              : 'rgba(246, 242, 233, 0.88)',
+              ? 'rgba(14, 17, 20, 0.9)'
+              : 'rgba(246, 242, 233, 0.92)',
           borderBottom: '1px solid var(--border-hairline)',
         }}
       >
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
           {/* 品牌印章 */}
           <button
             type="button"
             onClick={() => handleNavigate('overview')}
-            className="flex cursor-pointer items-center gap-2.5 text-left"
+            className="flex min-w-0 cursor-pointer items-center gap-2 text-left sm:gap-2.5"
           >
             <span
-              className="font-serif-cn flex h-9 w-9 items-center justify-center rounded-xl text-lg font-bold text-white"
+              className="font-serif-cn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white sm:h-9 sm:w-9 sm:text-lg"
               style={{ background: 'var(--accent-cinnabar)' }}
             >
               易
             </span>
-            <div>
-              <div className="font-serif-cn text-base font-bold leading-tight">
+            <div className="min-w-0">
+              <div className="font-serif-cn truncate text-sm font-bold leading-tight sm:text-base">
                 倪师超级智慧库
               </div>
               <div
-                className="text-[11px] leading-tight"
+                className="truncate text-[10px] leading-tight sm:text-[11px]"
                 style={{ color: 'var(--ink-muted)' }}
               >
                 天纪 · 人纪 · 地纪交互原典
@@ -143,19 +147,20 @@ export default function App() {
           </nav>
 
           {/* 右侧：全局搜索 + 主题切换 */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition hover:opacity-90"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition hover:opacity-90 sm:gap-2 sm:px-3"
               style={{
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
                 color: 'var(--ink-secondary)',
               }}
+              aria-label="跨全库检索"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">跨全库检索</span>
+              <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="text-xs sm:inline">检索</span>
               <kbd
                 className="font-mono-cn hidden rounded px-1.5 py-0.5 text-[10px] sm:inline"
                 style={{ background: 'var(--bg-elevated)' }}
@@ -167,7 +172,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              className="inline-flex cursor-pointer items-center justify-center rounded-xl p-2 transition hover:opacity-85"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition hover:opacity-85"
               style={{
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
@@ -184,39 +189,10 @@ export default function App() {
             </button>
           </div>
         </div>
-
-        {/* 移动端/平板横向切换条 */}
-        <div
-          className="flex gap-1 overflow-x-auto px-4 pb-2.5 lg:hidden"
-          style={{ scrollbarWidth: 'none' }}
-        >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold"
-                style={{
-                  background: active
-                    ? 'var(--accent-cinnabar)'
-                    : 'var(--bg-surface)',
-                  color: active ? '#fff' : 'var(--ink-secondary)',
-                  border: '1px solid var(--border-hairline)',
-                }}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {item.shortLabel}
-              </button>
-            );
-          })}
-        </div>
       </header>
 
       {/* 主内容容器 */}
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-[1440px] px-3 py-4 sm:px-6 sm:py-6">
         {loading && (
           <div className="wisdom-card flex flex-col items-center justify-center py-24 text-center">
             <div className="font-serif-cn text-xl font-bold">
@@ -295,16 +271,59 @@ export default function App() {
         )}
       </main>
 
-      {/* 底部来源声明 */}
+      {/* 底部来源声明（手机端留出底部导航栏安全距离） */}
       <footer
-        className="mt-10 py-6 text-center text-xs"
+        className="mt-8 px-4 pt-5 pb-24 text-center text-[11px] leading-relaxed sm:mt-10 sm:text-xs lg:py-6"
         style={{
           borderTop: '1px solid var(--border-hairline)',
           color: 'var(--ink-muted)',
         }}
       >
-        倪海厦《天纪·人纪·地纪》交互式超级智慧库 · 全部典籍正文、卦图、排盘与医案均溯源至本地原始文献 · 仅供传统文化与中医典籍研习参考
+        倪海厦《天纪·人纪·地纪》交互式超级智慧库 · 全部典籍正文、卦图、排盘与医案均溯源至原始文献 · 仅供传统文化与中医典籍研习参考
       </footer>
+
+      {/* 手机/平板底部固定单手导航栏 */}
+      <nav
+        className="safe-pb fixed right-0 bottom-0 left-0 z-40 grid grid-cols-6 backdrop-blur-md lg:hidden"
+        style={{
+          background:
+            theme === 'dark'
+              ? 'rgba(14, 17, 20, 0.94)'
+              : 'rgba(255, 253, 248, 0.95)',
+          borderTop: '1px solid var(--border-strong)',
+          boxShadow: '0 -4px 18px rgba(0, 0, 0, 0.06)',
+        }}
+        aria-label="主模块导航"
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleNavigate(item.id)}
+              className="flex min-h-[54px] cursor-pointer flex-col items-center justify-center gap-0.5 px-1 pt-1.5 pb-1 transition"
+              style={{
+                color: active ? 'var(--accent-cinnabar)' : 'var(--ink-secondary)',
+              }}
+              aria-current={active ? 'page' : undefined}
+            >
+              <span
+                className="flex h-7 w-10 items-center justify-center rounded-full transition"
+                style={{
+                  background: active ? 'var(--accent-cinnabar-soft)' : 'transparent',
+                }}
+              >
+                <Icon className="h-[18px] w-[18px]" />
+              </span>
+              <span className="text-[10px] font-semibold leading-none">
+                {item.shortLabel}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
 
       {data && (
         <GlobalSearchModal

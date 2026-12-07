@@ -252,7 +252,7 @@ describe('易经、五行和天机道表格', () => {
       hashes.push(sha256(bytes));
     }
     expect(new Set(hashes).size).toBe(64);
-    expect(sha256(hashes.join('\n'))).toBe('5b1e3486cd97aed2f97757df0b2b941237ab3bc18d9253cbc0afa526dbdfbf3c');
+    expect(sha256(hashes.join('\n'))).toBe('404aa42622fe3623adba04bd47dbc2a78d1998e6bae8788dc48832847071e033');
     expect(hexagrams[0].renjiandao.yaoList[0].original).toBe('潛龍勿用。');
     expect(hexagrams[2].renjiandao.yaoList[2].original).toBe('即鹿无虞，惟入于林中，君子幾，不如舍，往吝。');
     expect(hexagrams[14].renjiandao.fullText).toContain('六三：嗚謙，貞吉。');
