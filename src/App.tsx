@@ -39,9 +39,15 @@ const NAV_ITEMS: Array<{
 export default function App() {
   const { data, error, loading } = useCoreWisdomData();
   const [section, setSection] = useState<AppSection>('overview');
+  const [visitedSections, setVisitedSections] = useState<Set<AppSection>>(
+    () => new Set<AppSection>(['overview']),
+  );
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [liuyaoTargetHex, setLiuyaoTargetHex] = useState<number | null>(null);
+  const [liuyaoJump, setLiuyaoJump] = useState<{
+    hexNumber: number;
+    nonce: number;
+  } | null>(null);
   const [renjiTarget, setRenjiTarget] = useState<{
     tab: RenjiSubTab;
     query: string;
@@ -67,19 +73,31 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const markVisited = (target: AppSection) => {
+    setVisitedSections((prev) => {
+      if (prev.has(target)) return prev;
+      const next = new Set(prev);
+      next.add(target);
+      return next;
+    });
+  };
+
   const handleJumpToHexagram = (hexNumber: number) => {
-    setLiuyaoTargetHex(hexNumber);
+    setLiuyaoJump((prev) => ({ hexNumber, nonce: (prev?.nonce ?? 0) + 1 }));
+    markVisited('liuyao');
     setSection('liuyao');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavigate = (next: AppSection) => {
+    markVisited(next);
     setSection(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleJumpToRenji = (tab: RenjiSubTab, query: string) => {
     setRenjiTarget((prev) => ({ tab, query, nonce: prev.nonce + 1 }));
+    markVisited('renji');
     setSection('renji');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -220,7 +238,7 @@ export default function App() {
 
         {data && (
           <>
-            {section === 'overview' && (
+            <div className={section === 'overview' ? 'block' : 'hidden'}>
               <OverviewHub
                 manifest={data.manifest}
                 hexagrams={data.hexagrams}
@@ -228,44 +246,49 @@ export default function App() {
                 onJumpToHexagram={handleJumpToHexagram}
                 onOpenSearch={() => setSearchOpen(true)}
               />
+            </div>
+
+            {visitedSections.has('bagua') && (
+              <div className={section === 'bagua' ? 'block' : 'hidden'}>
+                <BaguaCompassModule
+                  baguaList={data.bagua}
+                  hexagrams={data.hexagrams}
+                  onJumpToLiuyao={handleJumpToHexagram}
+                />
+              </div>
             )}
 
-            {section === 'bagua' && (
-              <BaguaCompassModule
-                baguaList={data.bagua}
-                hexagrams={data.hexagrams}
-                onJumpToLiuyao={handleJumpToHexagram}
-              />
+            {visitedSections.has('liuyao') && (
+              <div className={section === 'liuyao' ? 'block' : 'hidden'}>
+                <LiuyaoWorkbench
+                  baguaList={data.bagua}
+                  hexagrams={data.hexagrams}
+                  yaoLevelGuide={data.tianji.renjiandaoYaoLevelGuide}
+                  jumpRequest={liuyaoJump}
+                />
+              </div>
             )}
 
-            {section === 'liuyao' && (
-              <LiuyaoWorkbench
-                key={liuyaoTargetHex ?? 'default'}
-                baguaList={data.bagua}
-                hexagrams={data.hexagrams}
-                yaoLevelGuide={data.tianji.renjiandaoYaoLevelGuide}
-                initialHexNumber={liuyaoTargetHex}
-              />
+            {visitedSections.has('wuxing') && (
+              <div className={section === 'wuxing' ? 'block' : 'hidden'}>
+                <WuxingModule wuxing={data.wuxing} baguaList={data.bagua} />
+              </div>
             )}
 
-            {section === 'wuxing' && (
-              <WuxingModule wuxing={data.wuxing} baguaList={data.bagua} />
+            {visitedSections.has('tianji') && (
+              <div className={section === 'tianji' ? 'block' : 'hidden'}>
+                <TianjiWorkbench
+                  baguaList={data.bagua}
+                  hexagrams={data.hexagrams}
+                  tianji={data.tianji}
+                />
+              </div>
             )}
 
-            {section === 'tianji' && (
-              <TianjiWorkbench
-                baguaList={data.bagua}
-                hexagrams={data.hexagrams}
-                tianji={data.tianji}
-              />
-            )}
-
-            {section === 'renji' && (
-              <RenjiLibraryModule
-                key={`${renjiTarget.tab}-${renjiTarget.nonce}`}
-                initialTab={renjiTarget.tab}
-                initialQuery={renjiTarget.query}
-              />
+            {visitedSections.has('renji') && (
+              <div className={section === 'renji' ? 'block' : 'hidden'}>
+                <RenjiLibraryModule jumpRequest={renjiTarget} />
+              </div>
             )}
           </>
         )}

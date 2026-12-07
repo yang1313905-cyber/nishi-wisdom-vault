@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
   Compass,
@@ -31,6 +31,11 @@ export type RenjiSubTab =
 interface RenjiLibraryModuleProps {
   initialTab?: RenjiSubTab;
   initialQuery?: string;
+  jumpRequest?: {
+    tab: RenjiSubTab;
+    query: string;
+    nonce: number;
+  };
 }
 
 const TASTES = ['全部', '甘', '苦', '辛', '酸', '咸', '淡', '涩'];
@@ -39,9 +44,20 @@ const GRADES = ['全部', '上经', '中经', '下经', '增补'] as const;
 export function RenjiLibraryModule({
   initialTab = 'shanghan',
   initialQuery = '',
+  jumpRequest,
 }: RenjiLibraryModuleProps) {
-  const [subTab, setSubTab] = useState<RenjiSubTab>(initialTab);
-  const [query, setQuery] = useState(initialQuery);
+  const [subTab, setSubTab] = useState<RenjiSubTab>(
+    jumpRequest?.nonce ? jumpRequest.tab : initialTab,
+  );
+  const [query, setQuery] = useState(
+    jumpRequest?.nonce ? jumpRequest.query : initialQuery,
+  );
+
+  useEffect(() => {
+    if (!jumpRequest || jumpRequest.nonce === 0) return;
+    setSubTab(jumpRequest.tab);
+    setQuery(jumpRequest.query);
+  }, [jumpRequest]);
 
   // 伤寒论状态
   const [shSection, setShSection] = useState<string>('全部');
