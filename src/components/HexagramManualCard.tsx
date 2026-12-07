@@ -107,7 +107,7 @@ export function HexagramManualCard({
                     color: 'var(--accent-gold)',
                   }}
                 >
-                  {hexagram.palaceLabel}宫 · {hexagram.shiYingGroup}
+                  {hexagram.palaceLabel} · {hexagram.shiYingGroup}
                 </span>
                 <span
                   className="rounded-md px-2 py-0.5"

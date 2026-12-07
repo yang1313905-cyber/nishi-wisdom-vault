@@ -599,7 +599,7 @@ export function LiuyaoWorkbench({
                   实时六爻装卦排盘 · 纳甲干支 · 六亲 · 世应 · 变爻
                 </h2>
                 <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  本卦：{reading.primary.name}（{primaryHex?.palaceLabel}宫 ·{' '}
+                  本卦：{reading.primary.name}（{primaryHex?.palaceLabel} ·{' '}
                   {reading.primary.shiYingGroup}）
                   {reading.movingPositions.length > 0
                     ? ` · 动爻：第 ${reading.movingPositions.join('、')} 爻`

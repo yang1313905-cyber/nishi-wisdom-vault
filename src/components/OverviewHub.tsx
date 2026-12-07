@@ -63,7 +63,7 @@ export function OverviewHub({
       id: 'wuxing' as const,
       badge: '天人相应',
       title: '五行生克与先天后天对照',
-      desc: '交互式五行相生相克星环，贯通五宫五星、河图洛书、十干十二支、六十花甲子纳音、五脏六腑与十二经脉时辰流注，并分三层厘清先天与后天。',
+      desc: '交互式五行相生相克星环，贯通五宫五星、河图洛书、十干十二支、六十花甲子纳音、五脏六腑与十二经脉时辰流注，并分五维厘清先天与后天。',
       icon: Flame,
       accent: 'var(--accent-jade)',
       soft: 'var(--accent-jade-soft)',
@@ -268,7 +268,7 @@ export function OverviewHub({
                     {h.name}
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    第 {h.number} 卦 · {h.palaceLabel}宫
+                    第 {h.number} 卦 · {h.palaceLabel}
                   </div>
                 </div>
               </button>

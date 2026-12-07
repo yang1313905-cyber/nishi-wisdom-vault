@@ -769,7 +769,7 @@ export function BaguaCompassModule({
                       合成结果：第 {combinedHex.number} 卦 · {combinedHex.name}
                     </div>
                     <div className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                      {combinedHex.palaceLabel}宫 · {combinedHex.shiYingGroup}
+                      {combinedHex.palaceLabel} · {combinedHex.shiYingGroup}
                       {mutualHex ? ` · 互卦：${mutualHex.name}` : ''}
                     </div>
                   </div>
