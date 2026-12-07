@@ -79,7 +79,7 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
               <SourceBadge label="《天机道》·《黄帝内经》·《神农本草经》·《天纪笔记》" />
             </div>
             <p className="mt-1 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              贯通天纪（五宫五星、河图洛书、天干地支、六十花甲子纳音）与人纪（五脏六腑、五味五色、十二经脉时辰流注），并清晰区分<strong>先天（体）</strong>与<strong>后天（用）</strong>三层体系。
+              贯通天纪（五宫五星、河图洛书、天干地支、六十花甲子纳音）与人纪（五脏六腑、五味五色、十二经脉时辰流注），并清晰区分<strong>先天（体）</strong>与<strong>后天（用）</strong>五维体系。
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
