@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BookMarked,
   BookOpen,
   Compass,
   Dices,
@@ -20,6 +21,10 @@ import {
 } from './components/RenjiLibraryModule';
 import { TianjiWorkbench } from './components/TianjiWorkbench';
 import { WuxingModule } from './components/WuxingModule';
+import {
+  SourceVisibilityProvider,
+  useSourceVisibility,
+} from './hooks/useSourceVisibility';
 import { useCoreWisdomData } from './hooks/useWisdomData';
 
 const NAV_ITEMS: Array<{
@@ -37,7 +42,16 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
+  return (
+    <SourceVisibilityProvider>
+      <AppShell />
+    </SourceVisibilityProvider>
+  );
+}
+
+function AppShell() {
   const { data, error, loading } = useCoreWisdomData();
+  const { showSources, toggleSources } = useSourceVisibility();
   const [section, setSection] = useState<AppSection>('overview');
   const [visitedSections, setVisitedSections] = useState<Set<AppSection>>(
     () => new Set<AppSection>(['overview']),
@@ -164,7 +178,7 @@ export default function App() {
             })}
           </nav>
 
-          {/* 右侧：全局搜索 + 主题切换 */}
+          {/* 右侧：全局搜索 + 来源溯源开关 + 主题切换 */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
@@ -185,6 +199,35 @@ export default function App() {
               >
                 ⌘K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSources}
+              aria-pressed={showSources}
+              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition hover:opacity-90"
+              style={{
+                background: showSources
+                  ? 'var(--accent-gold-soft)'
+                  : 'var(--bg-surface)',
+                border: showSources
+                  ? '1px solid var(--accent-gold)'
+                  : '1px solid var(--border-strong)',
+                color: showSources
+                  ? 'var(--accent-gold)'
+                  : 'var(--ink-muted)',
+              }}
+              title={
+                showSources
+                  ? '隐藏原典页码与来源标注（当前已显示）'
+                  : '显示原典页码与来源标注（当前已隐藏）'
+              }
+              aria-label="切换原典来源标注显示"
+            >
+              <BookMarked className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">
+                {showSources ? '溯源开' : '溯源'}
+              </span>
             </button>
 
             <button
@@ -294,7 +337,7 @@ export default function App() {
         )}
       </main>
 
-      {/* 底部来源声明（手机端留出底部导航栏安全距离） */}
+      {/* 底部精简页脚（手机端留出底部导航栏安全距离） */}
       <footer
         className="mt-8 px-4 pt-5 pb-24 text-center text-[11px] leading-relaxed sm:mt-10 sm:text-xs lg:py-6"
         style={{
@@ -302,7 +345,12 @@ export default function App() {
           color: 'var(--ink-muted)',
         }}
       >
-        倪海厦《天纪·人纪·地纪》交互式超级智慧库 · 全部典籍正文、卦图、排盘与医案均溯源至原始文献 · 仅供传统文化与中医典籍研习参考
+        <span>倪海厦《天纪 · 人纪 · 地纪》超级智慧库 · 仅供传统文化与中医典籍研习参考</span>
+        {showSources && (
+          <span className="ml-2">
+            （已开启原典出处与页码标注，可在顶部「溯源」按钮随时隐藏）
+          </span>
+        )}
       </footer>
 
       {/* 手机/平板底部固定单手导航栏 */}

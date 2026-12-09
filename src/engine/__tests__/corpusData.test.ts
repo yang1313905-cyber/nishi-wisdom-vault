@@ -127,7 +127,7 @@ describe('文献清单及文本完整性', () => {
     const hashes = names.filter(name => name !== 'manifest').map(name => {
       return sha256(readFileSync(new URL(`data/${name}.json`, publicDirectory)));
     });
-    expect(sha256(hashes.join('\n'))).toBe('994d0a4228bb4bdc555dcf522ca9351608c05e3cfd470e883d881383b2c9ba0b');
+    expect(sha256(hashes.join('\n'))).toBe('b8ec132a6530d99a1e0ffc712fadefe52d6bf7c7513409dff4164d12f9b4e223');
   });
 
   it('移除同坐标重绘、页眉页脚，保留逐字排印的原文叠词', () => {
@@ -234,9 +234,18 @@ describe('易经、五行和天机道表格', () => {
       const literal = hex.renjiandao;
       const geography = hex.dimaidao;
       nonEmpty([hex.name, hex.shortName, hex.traditionalName, literal.historicalNote, literal.pictureDescription,
-        literal.keXiang, literal.guaCi, literal.fullText, geography.summary, geography.fullText]);
+        literal.keXiang, literal.guaCi, literal.fullText, geography.fullText]);
+      // 严防《地脉道》摘要与首条分项重复渲染、漏字或并条回退
+      expect(geography.summary || geography.points.length > 0).toBeTruthy();
+      if (geography.summary && geography.points.length > 0) {
+        expect(geography.summary).not.toBe(geography.points[0]);
+      }
+      const diBody = geography.fullText.split('\n').slice(1).join('').replace(/\s+/g, '');
+      expect((geography.summary + geography.points.join('')).replace(/\s+/g, '')).toBe(diBody);
+      for (const pt of geography.points) {
+        expect((pt.match(/(?:^|[。！？；])[一二三四五六七八九十]+、/g) ?? []).length).toBeLessThanOrEqual(1);
+      }
       expect(literal.pictureInterpretations.length).toBeGreaterThan(0);
-      expect(geography.points.length).toBeGreaterThan(0);
       expect(literal.source.pages).toBe(literal.pageStart === literal.pageEnd
         ? String(literal.pageStart) : `${literal.pageStart}-${literal.pageEnd}`);
       expect(literal.yaoList.map(yao => yao.position)).toEqual(range(hex.number <= 2 ? 7 : 6));
@@ -254,6 +263,15 @@ describe('易经、五行和天机道表格', () => {
     expect(new Set(hashes).size).toBe(64);
     expect(sha256(hashes.join('\n'))).toBe('404aa42622fe3623adba04bd47dbc2a78d1998e6bae8788dc48832847071e033');
     expect(hexagrams[0].renjiandao.yaoList[0].original).toBe('潛龍勿用。');
+    expect(hexagrams[0].renjiandao.wenYanText).toContain('文言曰：元者，善之長也');
+    expect(hexagrams[1].renjiandao.wenYanText).toContain('文言曰：坤至柔而動也剛');
+    // 严防 #11 地天泰图说串入下段序卦，并验证 63 卦序卦总论已入库
+    expect(hexagrams[10].renjiandao.pictureDescription).not.toContain('履之後');
+    expect(hexagrams[10].renjiandao.introText).toContain('履之後（有禮而始終如一）則有泰');
+    expect(hexagrams.filter(h => Boolean(h.renjiandao.introText)).length).toBe(63);
+    // 严防 #41 山泽损、#47 泽水困三四条粘连回退
+    expect(hexagrams[40].dimaidao.points).toHaveLength(4);
+    expect(hexagrams[46].dimaidao.points).toHaveLength(4);
     expect(hexagrams[2].renjiandao.yaoList[2].original).toBe('即鹿无虞，惟入于林中，君子幾，不如舍，往吝。');
     expect(hexagrams[14].renjiandao.fullText).toContain('六三：嗚謙，貞吉。');
     expect(hexagrams[14].renjiandao.yaoList[1].label).toBe('六二');
@@ -275,13 +293,16 @@ describe('易经、五行和天机道表格', () => {
     expect(tianji.ziweiBirthHour.hairWhorlRules).toHaveLength(3);
     expect(tianji.ziweiBirthHour.sleepPostureRules).toHaveLength(3);
     expect(tianji.renjiandaoYaoLevelGuide.levels.map(level => level.title)).toEqual(
-      ['下民', '將位', '宰相位', '君側', '君位', '終極'],
+      ['下民', '將位', '宰相', '君側', '君位', '終極'],
     );
     expect(tianji.ziweiNotes.twelvePalaces).toHaveLength(12);
     expect(tianji.ziweiNotes.twelvePalaces.find(p => p.branch === '丑')?.palaceName).toBe('官禄宫');
     expect(tianji.ziweiNotes.twelvePalaces.some(p => p.palaceName.includes('宫禄'))).toBe(false);
     expect(tianji.ziweiNotes.sihua).toHaveLength(4);
-    expect(tianji.ziweiNotes.stars).toHaveLength(13);
+    expect(tianji.ziweiNotes.stars).toHaveLength(15);
+    expect(tianji.ziweiNotes.stars.some(s => s.name === '巨门')).toBe(true);
+    expect(tianji.ziweiNotes.stars.some(s => s.name === '禄存')).toBe(true);
+    expect(tianji.ziweiNotes.patterns.length).toBeGreaterThanOrEqual(25);
     expect(wuxing.elements.map(element => element.name)).toEqual([...'木火土金水']);
     for (const element of wuxing.elements) {
       expect(element.shennongSummary.length).toBeGreaterThan(40);
@@ -320,13 +341,25 @@ describe('人纪和临床', () => {
     }
     expect(sha256(neijing.chapters.slice(0, 3).map(chapter => chapter.paragraphs
       .map(paragraph => `${paragraph.page}|${paragraph.kind}|${paragraph.text}`).join('\n')).join('\n'))).toBe('dfeb02acc1d8867986790aad3955ca66d64954265e4759aa7e9a1e19772d35b8');
+    // 原 PDF 共 54 处缺字方框 □（含 7 处 \0 映射字形），全部忠实保留
+    const boxCount = neijing.chapters.reduce(
+      (sum, ch) => sum + ch.paragraphs.reduce((s, p) => s + (p.text.match(/□/g)?.length ?? 0), 0),
+      0,
+    );
+    expect(boxCount).toBe(54);
   });
 
   it('伤寒、金匮、本草以原书顺序编排，缺载处保留原有状态', () => {
-    expect(shanghan.clauses.length).toBeGreaterThanOrEqual(350);
+    expect(shanghan.clauses).toHaveLength(389);
     expect(shanghan.sections).toHaveLength(8);
     checkOrder(shanghan.clauses.map(clause => clause.page));
     expect(shanghan.clauses[0]).toMatchObject({ clauseNumber: '一', original: '“太阳之为病,脉浮,头项强痛而恶寒。”', page: 9 });
+    // 验证补拆出的 3 条无书签条文及 6 条双号并条无前缀泄漏
+    for (const num of ['十', '五四', '二五四', '四二、三', '九八、九', '一〇八、九', '二三二、三', '三四八、九', '三五三、四']) {
+      const clause = shanghan.clauses.find(c => c.clauseNumber === num);
+      expect(clause, `应存在条文 ${num}`).toBeDefined();
+      expect(clause!.original).not.toMatch(/^[一二三四五六七八九十]+[：:、]/);
+    }
     for (const clause of shanghan.clauses) {
       expect(shanghan.sections).toContain(clause.section);
       nonEmpty([clause.clauseNumber, clause.title, clause.original]);
@@ -361,22 +394,32 @@ describe('人纪和临床', () => {
 
   it('医案保留原书日期和双栏顺序，跟诊及地纪按源文章节切分', () => {
     const cases = clinical.yian.cases;
-    expect(cases.length).toBeGreaterThanOrEqual(100);
+    expect(cases).toHaveLength(109);
     checkOrder(cases.map(entry => entry.page));
     expect(cases[0]).toMatchObject({ date: '03/29/2005', page: 2 });
     expect(cases[0].content).toContain('了700公里车来看我');
     expect(cases[0].content.indexOf('直升到口周围')).toBeGreaterThan(cases[0].content.indexOf('了700公里车来看我'));
     expect(cases.some(entry => entry.date === '12/29/2004')).toBe(false);
+    // 验证补拆末段 2 案、繁体经方匹配及否定语境症状防误标
+    expect(cases.some(entry => entry.title === '麻黃附子細辛湯症' && entry.formulas.includes('麻黃附子細辛湯'))).toBe(true);
+    expect(cases.some(entry => entry.title === '你只能活兩次' && entry.date === '09/20/2006')).toBe(true);
+    expect(cases.find(entry => entry.title === '桂枝芍藥知母湯症')?.formulas).toContain('桂枝芍藥知母湯');
+    expect(cases.find(entry => entry.id === 'yian-025')?.tags).not.toContain('中风');
     for (const entry of cases) {
-      expect(entry.date).toMatch(/^\d{1,2}\/\d{1,2}\/\d{4}$/);
-      expect(entry.content.startsWith(entry.date)).toBe(true);
+      if (entry.date !== '未注明日期') {
+        expect(entry.date).toMatch(/^\d{1,2}\/\d{1,2}\/\d{4}$/);
+        expect(entry.content).toContain(entry.date);
+      }
       nonEmpty([entry.title, entry.content]);
       const plain = entry.content.replace(/\s+/g, '');
       for (const tag of [...entry.tags, ...entry.formulas]) expect(plain).toContain(tag);
     }
-    expect(clinical.genzhen.sections.map(section => section.title)).toEqual([
+    expect(clinical.genzhen.sections).toHaveLength(14);
+    expect(clinical.genzhen.sections.slice(0, 5).map(section => section.title)).toEqual([
       '倪海厦传统中医跟诊过程（心得）', '一、知常达变', '二、精确诊断，明辩阴阳', '三、法象天道，扶阳祛邪', '四、药简力专，敢用毒药',
     ]);
+    expect(clinical.genzhen.sections.map(s => s.content).join('').replace(/\s+/g, ''))
+      .toBe(clinical.genzhen.fullText.replace(/\s+/g, ''));
     expect(clinical.dijiDiary.entries.map(entry => entry.index)).toEqual(range(8, 0));
     expect(clinical.dijiDiary.entries.map(entry => entry.location)).toEqual(
       ['', '安徽合肥', '四川成都', '河南郑州', '陕西', '山西 塞内与塞外', '湖北武当山', '桂林阳朔'],

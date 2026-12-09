@@ -9,6 +9,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { assetUrl } from '../hooks/useWisdomData';
 import type { BaguaItem, Hexagram64 } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
@@ -35,6 +36,7 @@ export function HexagramManualCard({
   mutualHexagram,
   changedHexagram,
 }: HexagramManualCardProps) {
+  const { showSources } = useSourceVisibility();
   const [tab, setTab] = useState<'renjiandao' | 'dimaidao' | 'najia' | 'fulltext'>(
     defaultTab,
   );
@@ -66,6 +68,12 @@ export function HexagramManualCard({
 
   const movingYaoItems = hexagram.renjiandao.yaoList.filter((y) =>
     movingSet.has(y.position),
+  );
+
+  // 原文 pictureDescription 自带「圖中：」前缀，展示时剥离避免出现「图中景物：圖中：」叠字
+  const cleanPictureDesc = hexagram.renjiandao.pictureDescription.replace(
+    /^[卦圭]?[圖图][中内內曰]?[：:]\s*/,
+    '',
   );
 
   const resolvedImgSrc = hexagram.imagePath
@@ -119,7 +127,7 @@ export function HexagramManualCard({
                 <h2 className="font-serif-cn text-xl font-bold tracking-wide sm:text-3xl">
                   {hexagram.unicode} {hexagram.name}
                 </h2>
-                {hexagram.traditionalName !== hexagram.name && (
+                {showSources && hexagram.traditionalName !== hexagram.name && (
                   <span
                     className="font-serif-cn text-xs sm:text-sm"
                     style={{ color: 'var(--ink-muted)' }}
@@ -266,7 +274,9 @@ export function HexagramManualCard({
                   className="mt-1.5 text-center text-[11px]"
                   style={{ color: '#564e44' }}
                 >
-                  《人间道》原书古卦图 · 第 {hexagram.renjiandao.pageStart} 页（点击放大）
+                  {showSources
+                    ? `《人间道》原书古卦图 · 第 ${hexagram.renjiandao.pageStart} 页（点击放大）`
+                    : '原书古卦图（点击放大）'}
                 </div>
               </div>
             </div>
@@ -383,12 +393,12 @@ export function HexagramManualCard({
                   </h3>
                   <SourceBadge source={hexagram.renjiandao.source} />
                 </div>
-                {hexagram.renjiandao.pictureDescription && (
+                {cleanPictureDesc && (
                   <p
                     className="font-serif-cn text-sm leading-relaxed"
                     style={{ color: 'var(--accent-gold)' }}
                   >
-                    图中景物：{hexagram.renjiandao.pictureDescription}
+                    图中景物：{cleanPictureDesc}
                   </p>
                 )}
                 {hexagram.renjiandao.pictureInterpretations.length > 0 && (
@@ -411,24 +421,37 @@ export function HexagramManualCard({
               </div>
             )}
 
-            {/* 卦辞总义 */}
-            {hexagram.renjiandao.guaCi && (
+            {/* 序卦总论 + 卦辞总义 */}
+            {(hexagram.renjiandao.introText || hexagram.renjiandao.guaCi) && (
               <div
-                className="rounded-xl p-3.5 sm:p-4"
+                className="space-y-3 rounded-xl p-3.5 sm:p-4"
                 style={{
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border-hairline)',
                 }}
               >
-                <h3 className="font-serif-cn mb-2 text-base font-bold">
+                <h3 className="font-serif-cn text-base font-bold">
                   卦辞与大象总解
                 </h3>
-                <p
-                  className="whitespace-pre-line text-sm leading-7"
-                  style={{ color: 'var(--ink-secondary)' }}
-                >
-                  {hexagram.renjiandao.guaCi}
-                </p>
+                {hexagram.renjiandao.introText && (
+                  <p
+                    className="rounded-lg p-3 text-sm leading-7"
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {hexagram.renjiandao.introText}
+                  </p>
+                )}
+                {hexagram.renjiandao.guaCi && (
+                  <p
+                    className="whitespace-pre-line text-sm leading-7"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    {hexagram.renjiandao.guaCi}
+                  </p>
+                )}
               </div>
             )}
 
@@ -523,6 +546,29 @@ export function HexagramManualCard({
                 </p>
               )}
             </div>
+
+            {/* 乾、坤两卦专属：《彖曰》《象曰》《文言曰》详注 */}
+            {hexagram.renjiandao.wenYanText && (
+              <div
+                className="rounded-xl p-3.5 sm:p-4"
+                style={{
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-hairline)',
+                }}
+              >
+                <h3 className="font-serif-cn mb-2 text-base font-bold">
+                  {hexagram.number === 1
+                    ? '《彖曰》《象曰》《文言曰》详注'
+                    : '《文言曰》详注'}
+                </h3>
+                <p
+                  className="whitespace-pre-line text-sm leading-7"
+                  style={{ color: 'var(--ink-secondary)' }}
+                >
+                  {hexagram.renjiandao.wenYanText}
+                </p>
+              </div>
+            )}
           </>
         )}
 
@@ -594,8 +640,9 @@ export function HexagramManualCard({
               }}
             >
               <summary className="cursor-pointer text-xs font-semibold">
-                查看《地脉道》本卦完整原文（第 {hexagram.dimaidao.pageStart}–
-                {hexagram.dimaidao.pageEnd} 页）
+                {showSources
+                  ? `查看《地脉道》本卦完整原文（第 ${hexagram.dimaidao.pageStart}–${hexagram.dimaidao.pageEnd} 页）`
+                  : '查看《地脉道》本卦完整原文'}
               </summary>
               <p
                 className="mt-3 whitespace-pre-line text-sm leading-7"
@@ -758,8 +805,8 @@ export function HexagramManualCard({
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="font-serif-cn text-lg font-bold text-[#1f1b16]">
-                {hexagram.unicode} {hexagram.name} · 原书古卦图（第{' '}
-                {hexagram.renjiandao.pageStart} 页）
+                {hexagram.unicode} {hexagram.name} · 原书古卦图
+                {showSources && `（第 ${hexagram.renjiandao.pageStart} 页）`}
               </div>
               <button
                 type="button"
@@ -777,10 +824,10 @@ export function HexagramManualCard({
                 className="mx-auto max-h-[62dvh] w-full object-contain"
               />
             </div>
-            {hexagram.renjiandao.pictureDescription && (
+            {cleanPictureDesc && (
               <p className="font-serif-cn mt-3 text-sm leading-relaxed text-[#564e44]">
-                <strong className="text-[#9a6d23]">原书图中注：</strong>
-                {hexagram.renjiandao.pictureDescription}
+                <strong className="text-[#9a6d23]">图中景物：</strong>
+                {cleanPictureDesc}
               </p>
             )}
           </div>

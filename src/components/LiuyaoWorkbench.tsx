@@ -18,6 +18,7 @@ import {
 import type { BaguaItem, Hexagram64, TianjiDataset } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
 import { HexagramManualCard } from './HexagramManualCard';
+import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { SourceBadge } from './SourceBadge';
 
 interface LiuyaoWorkbenchProps {
@@ -74,6 +75,7 @@ export function LiuyaoWorkbench({
   yaoLevelGuide,
   jumpRequest = null,
 }: LiuyaoWorkbenchProps) {
+  const { showSources } = useSourceVisibility();
   const hexByNum = useMemo(
     () => new Map(hexagrams.map((h) => [h.number, h])),
     [hexagrams],
@@ -274,7 +276,8 @@ export function LiuyaoWorkbench({
                     className="font-serif-cn text-xs font-bold"
                     style={{ color: 'var(--accent-cinnabar)' }}
                   >
-                    倪师《人间道》读爻心法 · 六爻时位层级定位（原书第 7 页）
+                    倪师《人间道》读爻心法 · 六爻时位层级定位
+                    {showSources && '（原书第 7 页）'}
                   </span>
                   <SourceBadge source={yaoLevelGuide.source} />
                 </div>

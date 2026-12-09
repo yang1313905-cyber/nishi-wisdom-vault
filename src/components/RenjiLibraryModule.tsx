@@ -9,6 +9,7 @@ import {
   Search,
   Stethoscope,
 } from 'lucide-react';
+import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { useLazyJson } from '../hooks/useWisdomData';
 import type {
   ClinicalDataset,
@@ -46,6 +47,7 @@ export function RenjiLibraryModule({
   initialQuery = '',
   jumpRequest,
 }: RenjiLibraryModuleProps) {
+  const { showSources } = useSourceVisibility();
   const [subTab, setSubTab] = useState<RenjiSubTab>(
     jumpRequest?.nonce ? jumpRequest.tab : initialTab,
   );
@@ -382,11 +384,22 @@ export function RenjiLibraryModule({
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="seal-tag">{clause.section}</span>
                         <span
-                          className="font-mono-cn text-xs"
-                          style={{ color: 'var(--ink-muted)' }}
+                          className="rounded px-2 py-0.5 text-xs font-medium"
+                          style={{
+                            background: 'var(--bg-elevated)',
+                            color: 'var(--ink-secondary)',
+                          }}
                         >
-                          第 {clause.page} 页
+                          第 {clause.clauseNumber} 条
                         </span>
+                        {showSources && (
+                          <span
+                            className="font-mono-cn text-xs"
+                            style={{ color: 'var(--ink-muted)' }}
+                          >
+                            第 {clause.page} 页
+                          </span>
+                        )}
                       </div>
                       {clause.formulas.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -460,9 +473,11 @@ export function RenjiLibraryModule({
                     <div key={i} className="wisdom-card p-5">
                       <div className="mb-1.5 flex items-center gap-2">
                         <span className="seal-tag">{hit.chapterTitle}</span>
-                        <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                          第 {hit.page} 页
-                        </span>
+                        {showSources && (
+                          <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                            第 {hit.page} 页
+                          </span>
+                        )}
                       </div>
                       <h3 className="font-serif-cn text-base font-bold">{hit.heading}</h3>
                       <p
@@ -1070,9 +1085,11 @@ export function RenjiLibraryModule({
                   <article key={item.id} className="wisdom-card flex flex-col p-5">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="seal-tag">{item.date || '临床医案'}</span>
-                      <span className="font-mono-cn text-xs" style={{ color: 'var(--ink-muted)' }}>
-                        第 {item.page} 页
-                      </span>
+                      {showSources && (
+                        <span className="font-mono-cn text-xs" style={{ color: 'var(--ink-muted)' }}>
+                          第 {item.page} 页
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-serif-cn text-base font-bold leading-snug">
                       {item.title}

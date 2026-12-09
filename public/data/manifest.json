@@ -32,7 +32,7 @@
       "pages": null,
       "chars": 16343,
       "moduleTarget": "bagua, wuxing, tianji",
-      "itemCountLabel": "13 南北斗主星"
+      "itemCountLabel": "15 颗星曜、25 项格局"
     },
     {
       "file": "文稿/倪海厦人纪系列之伤寒论.pdf",
@@ -40,7 +40,7 @@
       "pages": 209,
       "chars": 246742,
       "moduleTarget": "shanghanlun",
-      "itemCountLabel": "386 条"
+      "itemCountLabel": "389 条"
     },
     {
       "file": "文稿/倪海厦人纪系列之金匮要略.pdf",
@@ -62,7 +62,7 @@
       "file": "文稿/倪海厦人纪系列之黄帝内经.pdf",
       "category": "人纪",
       "pages": 461,
-      "chars": 206624,
+      "chars": 206627,
       "moduleTarget": "neijing, wuxing",
       "itemCountLabel": "73 篇"
     },
@@ -72,7 +72,7 @@
       "pages": 93,
       "chars": 164107,
       "moduleTarget": "clinical",
-      "itemCountLabel": "107 则日期条目"
+      "itemCountLabel": "109 则日期条目"
     },
     {
       "file": "文稿/倪海厦传统中医跟诊过程.doc",
@@ -80,7 +80,7 @@
       "pages": null,
       "chars": 47836,
       "moduleTarget": "clinical",
-      "itemCountLabel": "5 节"
+      "itemCountLabel": "14 节"
     },
     {
       "file": "文稿/倪海厦地纪日记0-7.doc",
@@ -109,11 +109,11 @@
     "documentsIncluded": 11,
     "hexagrams": 64,
     "hexagramImages": 64,
-    "shanghanClauses": 386,
+    "shanghanClauses": 389,
     "jinguiChapters": 24,
     "shennongHerbs": 385,
     "neijingChapters": 73,
-    "clinicalCases": 107,
+    "clinicalCases": 109,
     "dijiEntries": 8
   }
 }

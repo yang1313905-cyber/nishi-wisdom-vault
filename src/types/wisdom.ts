@@ -90,9 +90,11 @@ export interface Hexagram64 {
     historicalNote: string; // 如“此卦高祖与吕后走在芒砀山卜得之”
     pictureDescription: string; // “图中：...”
     keXiang: string; // “六龙御天之课 / 广大包容之象”
+    introText?: string; // 课象与卦图象解之间的序卦总论段落
     pictureInterpretations: string[]; // 卦图象解条目
     guaCi: string; // 卦辞及总解
     yaoList: HexagramYaoItem[];
+    wenYanText?: string; // 乾、坤两卦用九/用六之后的《彖曰》《象曰》《文言曰》全文
     fullText: string; // 清洗去重后的完整《人间道》该卦原文
     source: SourceRef;
   };

@@ -30,6 +30,7 @@ import type {
 } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
 import { HexagramManualCard } from './HexagramManualCard';
+import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { SourceBadge } from './SourceBadge';
 
 interface TianjiWorkbenchProps {
@@ -77,6 +78,7 @@ export function TianjiWorkbench({
   hexagrams,
   tianji,
 }: TianjiWorkbenchProps) {
+  const { showSources } = useSourceVisibility();
   const [tool, setTool] = useState<TianjiTool>('yangzhai');
 
   // === 1. 阳宅排卦器状态 ===
@@ -456,7 +458,8 @@ export function TianjiWorkbench({
                   《天机道》易经推命 · 先天卦 / 后天卦 / 元堂大运实时演算
                 </h2>
                 <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  100% 依据《天机道》第 48–62 页公式：天干洛书配数 + 地支河图取数 → 天地数相荡成先天卦 → 安元堂爻 → 翻变互易成后天卦（内置坎/屯/蹇三至尊卦特例）。
+                  {showSources ? '依据《天机道》第 48–62 页公式：' : ''}
+                  天干洛书配数 + 地支河图取数 → 天地数相荡成先天卦 → 安元堂爻 → 翻变互易成后天卦（内置坎/屯/蹇三至尊卦特例）。
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -479,7 +482,7 @@ export function TianjiWorkbench({
                     color: 'var(--accent-gold)',
                   }}
                 >
-                  原书例：风水涣→地风升(p.53)
+                  经典算例：风水涣→地风升{showSources ? ' (p.53)' : ''}
                 </button>
                 <button
                   type="button"
@@ -500,7 +503,7 @@ export function TianjiWorkbench({
                     color: 'var(--accent-jade)',
                   }}
                 >
-                  原书例：己酉戊辰戊寅甲寅(p.48)
+                  经典算例：己酉戊辰戊寅甲寅{showSources ? ' (p.48)' : ''}
                 </button>
               </div>
             </div>
@@ -1174,7 +1177,7 @@ export function TianjiWorkbench({
             <div className="grid gap-4 lg:grid-cols-3">
               <div className="space-y-2">
                 <h3 className="font-serif-cn text-sm font-bold">
-                  南北斗主星性情（{filteredStars.length}）
+                  紫微诸星性情（{filteredStars.length}）
                 </h3>
                 <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
                   {filteredStars.map((st, i) => (

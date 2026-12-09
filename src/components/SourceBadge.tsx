@@ -1,20 +1,28 @@
 import { BookOpen } from 'lucide-react';
+import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import type { SourceRef } from '../types/wisdom';
 
 interface SourceBadgeProps {
   source?: SourceRef;
   label?: string;
   className?: string;
+  alwaysShow?: boolean;
 }
 
-export function SourceBadge({ source, label, className = '' }: SourceBadgeProps) {
+export function SourceBadge({
+  source,
+  label,
+  className = '',
+  alwaysShow = false,
+}: SourceBadgeProps) {
+  const { showSources } = useSourceVisibility();
   const text =
     label ||
     (source
       ? `${source.file}${source.pages ? ` · 第 ${source.pages} 页` : ''}${source.section ? ` · ${source.section}` : ''}`
       : '');
 
-  if (!text) return null;
+  if (!text || (!alwaysShow && !showSources)) return null;
 
   return (
     <span

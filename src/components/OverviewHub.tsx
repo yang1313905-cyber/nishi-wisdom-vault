@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  ChevronDown,
   Compass,
   Dices,
   Flame,
@@ -8,6 +10,7 @@ import {
   ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
+import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import type { CorpusManifest, Hexagram64 } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
 
@@ -34,6 +37,13 @@ export function OverviewHub({
   onJumpToHexagram,
   onOpenSearch,
 }: OverviewHubProps) {
+  const { showSources } = useSourceVisibility();
+  const [manifestOpen, setManifestOpen] = useState(showSources);
+
+  useEffect(() => {
+    setManifestOpen(showSources);
+  }, [showSources]);
+
   // 精选经典卦象快捷卡
   const featuredNumbers = [1, 2, 3, 11, 12, 29, 30, 59, 63, 64];
   const featuredHexagrams = featuredNumbers
@@ -101,10 +111,12 @@ export function OverviewHub({
         <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="seal-tag">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                100% 原典溯源 · 零 AI 编造
-              </span>
+              {showSources && (
+                <span className="seal-tag">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  100% 原典溯源 · 零 AI 编造
+                </span>
+              )}
               <span
                 className="rounded-md px-2.5 py-0.5 text-xs font-medium"
                 style={{
@@ -123,11 +135,11 @@ export function OverviewHub({
               className="text-sm leading-7 sm:text-base"
               style={{ color: 'var(--ink-secondary)' }}
             >
-              完整整合源目录全部{' '}
+              完整整合全部{' '}
               <strong style={{ color: 'var(--ink-primary)' }}>
                 {manifest.totals.documentsIncluded} 份
               </strong>{' '}
-              倪海厦先生真实文献，将原本分散的 PDF 与讲义转化为可执行、可交互的八卦罗盘、六爻起卦说明书、五行先天后天体系、阳宅/推命/紫微算演器以及人纪经方临床检索库。每一条结论均可回溯到原始文件与页码。
+              倪海厦先生真实文献，将分散的典籍转化为可执行、可交互的八卦罗盘、六爻起卦说明书、五行先天后天体系、阳宅/推命/紫微算演器以及人纪经方临床检索库。
             </p>
 
             <div className="grid grid-cols-1 gap-2 pt-1 sm:flex sm:flex-wrap sm:gap-2.5">
@@ -277,100 +289,130 @@ export function OverviewHub({
         </section>
       )}
 
-      {/* 全量源文献档案核实表 */}
-      <section className="wisdom-card p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* 全量源文献档案核实表（默认折叠为隐藏版，点击或开启顶部「溯源」可展开） */}
+      <section className="wisdom-card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setManifestOpen((v) => !v)}
+          aria-expanded={manifestOpen}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-5 py-3.5 text-left transition hover:opacity-90"
+          style={{
+            background: manifestOpen ? 'var(--bg-elevated)' : 'transparent',
+            borderBottom: manifestOpen
+              ? '1px solid var(--border-hairline)'
+              : 'none',
+          }}
+        >
           <div className="flex items-center gap-2">
-            <BookOpen className="h-5 w-5" style={{ color: 'var(--accent-gold)' }} />
-            <h2 className="font-serif-cn text-lg font-bold">
-              源目录全量文献核查清单（零遗漏 · 零虚构）
-            </h2>
+            <BookOpen className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+            <span className="font-serif-cn text-sm font-bold sm:text-base">
+              文献档案与来源核查清单（已入库 {manifest.totals.documentsIncluded} 份原典）
+            </span>
           </div>
-          <span className="font-mono-cn text-xs" style={{ color: 'var(--ink-muted)' }}>
-            源路径：{manifest.sourceDirectory}
+          <span
+            className="inline-flex shrink-0 items-center gap-1 text-xs"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            {manifestOpen ? '收起' : '展开查看'}
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${manifestOpen ? 'rotate-180' : ''}`}
+            />
           </span>
-        </div>
+        </button>
 
-        <div className="mb-2 text-[11px] sm:hidden" style={{ color: 'var(--ink-muted)' }}>
-          ← 左右滑动查看完整文献核查清单 →
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] border-collapse text-xs">
-            <thead>
-              <tr
+        {manifestOpen && (
+          <div className="p-5">
+            {showSources && (
+              <div
+                className="font-mono-cn mb-3 text-xs"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                源路径：{manifest.sourceDirectory}
+              </div>
+            )}
+
+            <div className="mb-2 text-[11px] sm:hidden" style={{ color: 'var(--ink-muted)' }}>
+              ← 左右滑动查看完整文献核查清单 →
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] border-collapse text-xs">
+                <thead>
+                  <tr
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    <th className="px-3 py-2.5 text-left">文献文件</th>
+                    <th className="px-3 py-2.5 text-left">体系分类</th>
+                    <th className="px-3 py-2.5 text-right">页数 / 字数</th>
+                    <th className="px-3 py-2.5 text-left">结构化提取成果</th>
+                    <th className="px-3 py-2.5 text-left">对应交互模块</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {manifest.includedFiles.map((f) => (
+                    <tr
+                      key={f.file}
+                      style={{ borderBottom: '1px solid var(--border-hairline)' }}
+                    >
+                      <td className="px-3 py-2.5 font-medium">{f.file}</td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className="rounded px-2 py-0.5 text-[11px]"
+                          style={{
+                            background:
+                              f.category === '天纪'
+                                ? 'var(--accent-gold-soft)'
+                                : f.category === '人纪'
+                                  ? 'var(--accent-jade-soft)'
+                                  : 'var(--accent-indigo-soft)',
+                            color:
+                              f.category === '天纪'
+                                ? 'var(--accent-gold)'
+                                : f.category === '人纪'
+                                  ? 'var(--accent-jade)'
+                                  : 'var(--accent-indigo)',
+                          }}
+                        >
+                          {f.category}
+                        </span>
+                      </td>
+                      <td className="font-mono-cn px-3 py-2.5 text-right">
+                        {f.pages ? `${f.pages} 页 / ` : ''}
+                        {f.chars.toLocaleString()} 字
+                      </td>
+                      <td className="px-3 py-2.5" style={{ color: 'var(--ink-secondary)' }}>
+                        {f.itemCountLabel}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium">{f.moduleTarget}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {manifest.excludedFiles.length > 0 && (
+              <div
+                className="mt-4 rounded-xl p-3.5 text-xs leading-6"
                 style={{
                   background: 'var(--bg-elevated)',
+                  border: '1px dashed var(--border-strong)',
                   color: 'var(--ink-secondary)',
                 }}
               >
-                <th className="px-3 py-2.5 text-left">文献文件</th>
-                <th className="px-3 py-2.5 text-left">体系分类</th>
-                <th className="px-3 py-2.5 text-right">页数 / 字数</th>
-                <th className="px-3 py-2.5 text-left">结构化提取成果</th>
-                <th className="px-3 py-2.5 text-left">对应交互模块</th>
-              </tr>
-            </thead>
-            <tbody>
-              {manifest.includedFiles.map((f) => (
-                <tr
-                  key={f.file}
-                  style={{ borderBottom: '1px solid var(--border-hairline)' }}
-                >
-                  <td className="px-3 py-2.5 font-medium">{f.file}</td>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className="rounded px-2 py-0.5 text-[11px]"
-                      style={{
-                        background:
-                          f.category === '天纪'
-                            ? 'var(--accent-gold-soft)'
-                            : f.category === '人纪'
-                              ? 'var(--accent-jade-soft)'
-                              : 'var(--accent-indigo-soft)',
-                        color:
-                          f.category === '天纪'
-                            ? 'var(--accent-gold)'
-                            : f.category === '人纪'
-                              ? 'var(--accent-jade)'
-                              : 'var(--accent-indigo)',
-                      }}
-                    >
-                      {f.category}
-                    </span>
-                  </td>
-                  <td className="font-mono-cn px-3 py-2.5 text-right">
-                    {f.pages ? `${f.pages} 页 / ` : ''}
-                    {f.chars.toLocaleString()} 字
-                  </td>
-                  <td className="px-3 py-2.5" style={{ color: 'var(--ink-secondary)' }}>
-                    {f.itemCountLabel}
-                  </td>
-                  <td className="px-3 py-2.5 font-medium">{f.moduleTarget}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {manifest.excludedFiles.length > 0 && (
-          <div
-            className="mt-4 rounded-xl p-3.5 text-xs leading-6"
-            style={{
-              background: 'var(--bg-elevated)',
-              border: '1px dashed var(--border-strong)',
-              color: 'var(--ink-secondary)',
-            }}
-          >
-            <strong style={{ color: 'var(--ink-primary)' }}>
-              已核查排除的非倪师无关文件（{manifest.excludedFiles.length} 个）：
-            </strong>
-            <ul className="mt-1 list-disc pl-5">
-              {manifest.excludedFiles.map((ex) => (
-                <li key={ex.file}>
-                  <code className="font-mono-cn">{ex.file}</code> — {ex.reason}
-                </li>
-              ))}
-            </ul>
+                <strong style={{ color: 'var(--ink-primary)' }}>
+                  已核查排除的非倪师无关文件（{manifest.excludedFiles.length} 个）：
+                </strong>
+                <ul className="mt-1 list-disc pl-5">
+                  {manifest.excludedFiles.map((ex) => (
+                    <li key={ex.file}>
+                      <code className="font-mono-cn">{ex.file}</code> — {ex.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </section>

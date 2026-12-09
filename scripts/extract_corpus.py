@@ -103,7 +103,11 @@ def read_glyphs(page, file):
             for span in line["spans"]:
                 for char in span["chars"]:
                     value = char["c"]
-                    if value.isspace() or value in ("\0", "\u00ad", "\ufeff"):
+                    if value == "\0" and file == NEI:
+                        # 《黄帝内经》原 PDF 中有 7 处渲染为缺字方框的字形无 ToUnicode 映射，
+                        # rawdict 吐出 \0，按原书视觉呈现保留为 □，不静默丢字也不擅自猜补。
+                        value = "□"
+                    elif value.isspace() or value in ("\0", "\u00ad", "\ufeff"):
                         continue
                     x, y = char["origin"]
                     if not top <= y <= bottom or (file == SHANG and x < 82):
@@ -247,17 +251,30 @@ def blocks_at(lines, starts):
     return [lines[start:end] for start, end in zip(starts, [*starts[1:], len(lines)], strict=True)]
 
 
-MEDICAL_VARIANTS = str.maketrans("湯黃芪歸瀉朮棗當參訶薑術茯苓", "汤黄耆归泻术枣当参诃姜术茯苓")
+MEDICAL_VARIANTS = str.maketrans(
+    "湯黃芪歸瀉朮棗當參訶薑術茯苓氣藥烏細實蓮連梔貝麥門膠龍蠣豬澤吳歷藶葶蔞乾蔥雞陳補陽陰調溫經潤腸腎葦莖獨蒼藍頭蓽蘆續斷銀翹齒膽濕熱風諸飲圓劑敗醬薈薊藠蘄蕘蘺藭藾樸蘗",
+    "汤黄耆归泻术枣当参诃姜术茯苓气药乌细实莲连栀贝麦门胶龙蛎猪泽吴历苈葶蒌干葱鸡陈补阳阴调温经润肠肾苇茎独苍蓝头荜芦续断银翘齿胆湿热风诸饮圆剂败酱荟蓟藠蕲荛蓠芎藾朴蘗",
+)
 SYMPTOMS = (
     "舌癌", "乳癌", "肝癌", "肺癌", "胃癌", "腦瘤", "肝硬化", "糖尿病", "高血壓", "中風",
     "頭痛", "頭暈", "失眠", "便秘", "下利", "腹瀉", "腹水", "腹痛", "喘", "咳嗽", "發熱",
     "心悸", "眩暈", "水腫", "疼痛", "盜汗", "焦慮", "嘔吐", "貧血", "胃痛", "過敏",
     "头痛", "头晕", "腹泻", "中风", "脑瘤", "水肿", "贫血", "发热", "咳喘", "子宮肌瘤",
 )
+NEGATION_BEFORE = re.compile(
+    r"(?:没有|沒有|无|無|不是|並非|并非|不会|不會|未见|未見|排除|绝无|絕無|从不|從不|不再|不曾|并不|並不|并无|並無)[^，。；！？、\n]{0,2}$"
+)
 
 
 def symptoms(content):
-    return [tag for tag in SYMPTOMS if tag in content]
+    found = []
+    for tag in SYMPTOMS:
+        matches = list(re.finditer(re.escape(tag), content))
+        if not matches:
+            continue
+        if any(not NEGATION_BEFORE.search(content[max(0, m.start() - 6):m.start()]) for m in matches):
+            found.append(tag)
+    return found
 
 
 @lru_cache
@@ -275,12 +292,31 @@ def formulas_in(content, names):
     return unique(joined[m.start():m.end()] for m in formula_pattern(tuple(names)).finditer(normalized))
 
 
+def parse_cn_clause_num(label):
+    s = label.split("、", 1)[0].strip().translate(str.maketrans("〇○Oo零", "00000"))
+    digits = {"0": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+    if "十" in s:
+        if s == "十":
+            return 10
+        parts = s.split("十", 1)
+        if (parts[0] and parts[0] not in digits) or (parts[1] and parts[1] not in digits):
+            return None
+        return (digits[parts[0]] if parts[0] else 1) * 10 + (digits[parts[1]] if parts[1] else 0)
+    value = 0
+    for ch in s:
+        if ch not in digits:
+            return None
+        value = value * 10 + digits[ch]
+    return value
+
+
 def shanghan(pdf):
     lines = pdf.lines()
     bookmarks = list(indexed_bookmarks(pdf))
     sections = []
     starts = []
-    number_pattern = re.compile(rf"^([{NUMERALS}Oo]+)(?:[：:、.．；。]|(?=[「『“]))")
+    # 兼容原书双号并条（如“四二、三：”“三四八、九、「伤寒」：”），防止第二位编号泄漏到原文开头
+    number_pattern = re.compile(rf"^([{NUMERALS}Oo]+(?:、[{NUMERALS}]+)?)(?:[：:、.．；。]|(?=[「『“]))")
     formula_names = []
     for level, title, page, at in bookmarks:
         if level == 1 and title.startswith("辨"):
@@ -295,6 +331,30 @@ def shanghan(pdf):
     end = next(at for level, title, _, at in bookmarks if level == 1 and title == "伤寒论方剂索引")
     require(len({at for at, *_ in starts}) == len(starts), "伤寒论：条文书签重叠")
     starts.sort()
+    # 补检原 PDF 漏建二级书签但正文印有独立编号的条文（如“十”“五四”“二五四”三处以正文宋体排印的条文）
+    unbookmarked_re = re.compile(rf"^([{NUMERALS}Oo]+)[：:]")
+    extra_starts = []
+    clause_starts = [(i, item) for i, item in enumerate(starts) if item[1] is not None]
+    for pos_idx, (starts_idx, (at, num_str, _)) in enumerate(clause_starts):
+        cur_num = parse_cn_clause_num(num_str)
+        next_at = starts[starts_idx + 1][0] if starts_idx + 1 < len(starts) else end
+        next_num = parse_cn_clause_num(clause_starts[pos_idx + 1][1][1]) if pos_idx + 1 < len(clause_starts) else None
+        if cur_num is None or next_num is None or next_num - cur_num <= 1:
+            continue
+        for line_idx in range(at + 1, next_at):
+            raw = compact(lines[line_idx].text)
+            match = unbookmarked_re.match(raw)
+            if not match:
+                continue
+            cand_num = parse_cn_clause_num(match[1])
+            if cand_num is not None and cur_num < cand_num < next_num:
+                # 取该条文完整原文行作标题
+                orig_end = next((j for j in range(line_idx + 1, next_at) if lines[j].x >= 105), next_at)
+                title_text = text(lines[line_idx:orig_end], "")
+                extra_starts.append((line_idx, match[1], title_text))
+                cur_num = cand_num
+    starts.extend(extra_starts)
+    starts.sort()
     current = ""
     preambles = {}
     clauses = []
@@ -305,7 +365,11 @@ def shanghan(pdf):
             preambles[current] = text(block[1:])
             continue
         # Clause text is typeset in SimHei; commentary switches to SimSun.
-        original_end = next((i for i, line in enumerate(block[1:], 1) if line.font != block[0].font), len(block))
+        # For the 3 unbookmarked clauses typeset in SimSun, commentary begins at the first indented line.
+        if block[0].font == "SimSun":
+            original_end = next((i for i, line in enumerate(block[1:], 1) if line.x >= 105), len(block))
+        else:
+            original_end = next((i for i, line in enumerate(block[1:], 1) if line.font != block[0].font), len(block))
         original = number_pattern.sub("", text(block[:original_end], ""), count=1)
         commentary = text(block[original_end:])
         named = re.findall(r"[「『“]([\u3400-\u9fff]{1,22}[汤丸散膏饮丹])(?:方)?[」』”]", original)
@@ -458,45 +522,69 @@ def neijing(pdf):
 
 def clinical(pdf, gen, diary, formula_names):
     numbered_date = re.compile(r"^(\d{1,2})/(\d{1,2})/(20\d\d|19\d\d)(?!\d)")
+    paren_date = re.compile(r"[（(]\s*(\d{1,2}/\d{1,2}/(?:20\d\d|19\d\d))[。.]?\s*[）)]")
+    standalone_syndrome = re.compile(r"^[\u3400-\u9fff]{3,16}(?:湯|丸|散|飲)症$")
     lines = pdf.lines(2)
     starts = []
     weather = re.compile(r"^[，,。:： ]*(?:(?:晴|陰雨|陰|阴|風雨|雨|寒冷|稍涼|[週周][一二三四五六日天])[，,。:： ]*)+")
     for i, line in enumerate(lines):
         match = numbered_date.match(line.text)
-        if not match or min(abs(line.x - left) for left in (57, 81, 308, 332)) > 3:
+        if match and min(abs(line.x - left) for left in (57, 81, 308, 332)) <= 3:
+            tail = line.text[match.end():]
+            if not tail or weather.match(tail):
+                year, month, day = int(match[3]), int(match[1]), int(match[2])
+                try:
+                    date(year, month, day)
+                except ValueError:
+                    # A printed dateline with an invalid day is still a source boundary.
+                    print(f"医案 p.{line.page} 原书日期无法校验 {match[0]}")
+                starts.append(i)
             continue
-        tail = line.text[match.end():]
-        if tail and not weather.match(tail):
-            # A visit date embedded in the prose is not a new dateline.
-            continue
-        year, month, day = int(match[3]), int(match[1]), int(match[2])
-        try:
-            date(year, month, day)
-        except ValueError:
-            # A printed dateline with an invalid day is still a source boundary.
-            print(f"医案 p.{line.page} 原书日期无法校验 {match[0]}")
-        starts.append(i)
+        # 末段（p.88–93）存在独立标题行（如 p.90 无日期头的“麻黃附子細辛湯症”及 p.92 括号带日期的“你只能活兩次（09/20/2006。）”）
+        if line.page >= 88 and min(abs(line.x - left) for left in (81, 332)) <= 3:
+            if paren_date.search(line.text) and len(line.text) <= 24:
+                starts.append(i)
+            elif standalone_syndrome.match(compact(line.text)) and (not starts or starts[-1] != i - 1):
+                starts.append(i)
     cases = []
     for chunk in blocks_at(lines, starts):
         line = chunk[0]
         match = numbered_date.match(line.text)
-        tail = weather.sub("", line.text[match.end():]).strip("，,。:： ")
-        intro = [tail] if tail else [line.text for line in chunk[1:5]]
-        title = re.split(r"[。！？!?]", "".join(intro).strip("，,。:： "), maxsplit=1)[0]
-        if not tail and len(chunk) > 1 and len(chunk[1].text) < 18 and not re.search(r"[，。；：]", chunk[1].text):
-            title = chunk[1].text
+        if match:
+            case_date = match[0]
+            tail = weather.sub("", line.text[match.end():]).strip("，,。:： ")
+            intro = [tail] if tail else [l.text for l in chunk[1:5]]
+            title = re.split(r"[。！？!?]", "".join(intro).strip("，,。:： "), maxsplit=1)[0]
+            if not tail and len(chunk) > 1 and len(chunk[1].text) < 18 and not re.search(r"[，。；：]", chunk[1].text):
+                title = chunk[1].text
+        elif pmatch := paren_date.search(line.text):
+            case_date = pmatch[1]
+            title = paren_date.sub("", line.text).strip("，,。:： ")
+        else:
+            case_date = "未注明日期"
+            title = line.text.strip()
         content = text(chunk, "\n")
         joined = text(chunk, "")
-        cases.append({"id": f"yian-{len(cases) + 1:03}", "date": match[0], "title": title,
+        cases.append({"id": f"yian-{len(cases) + 1:03}", "date": case_date, "title": title,
                       "tags": symptoms(joined), "formulas": formulas_in(joined, formula_names),
                       "content": content, "page": line.page})
     sections = []
     paragraphs = [line.strip() for line in gen.splitlines() if line.strip()]
-    heading = re.compile(rf"^[{NUMERALS}]+、")
+    heading = re.compile(rf"^(?:[{NUMERALS}]+、|跟诊心得$)")
     starts = [0] + [i for i, line in enumerate(paragraphs) if heading.match(line)]
+    essay_num = 1
     for start, end in zip(starts, starts[1:] + [len(paragraphs)], strict=True):
         content = "\n".join(paragraphs[start:end])
-        sections.append({"id": f"genzhen-{len(sections) + 1:02}", "title": paragraphs[start],
+        raw_title = paragraphs[start]
+        if raw_title == "跟诊心得":
+            essay_num += 1
+            # 附摘录的倪师评语日期（若存在）或首句前 12 字便于目录区分，100% 源自原文
+            date_match = re.search(r"倪海厦\s*谨记(?:于[^0-9\n]{1,4})?\s*(\d{2,4}/\d{2}/\d{2,4})", content)
+            suffix = f" · {date_match[1]}" if date_match else ""
+            sec_title = f"跟诊心得（{essay_num}）{suffix}"
+        else:
+            sec_title = raw_title
+        sections.append({"id": f"genzhen-{len(sections) + 1:02}", "title": sec_title,
                          "tags": symptoms(content), "content": content})
     headings = list(re.finditer(r"^倪海厦地纪日记 +(前言|[1-7])(?: +([^\n]+))?$", diary, re.M))
     entries = []
@@ -637,7 +725,7 @@ def shi_ying(pdf, trigrams):
     return result
 
 
-YAO_LEVELS = ("下民", "將位", "宰相位", "君側", "君位", "終極")  # 人間道 p.7 内嵌图字
+YAO_LEVELS = ("下民", "將位", "宰相", "君側", "君位", "終極")  # 人間道 p.7 内嵌图字
 
 
 def yao_start(line):
@@ -647,11 +735,14 @@ def yao_start(line):
 def yuan_yao(lines, number):
     starts = [i for i, line in enumerate(lines) if yao_start(line)]
     figures = []
+    wenyan_parts = []
     for block in blocks_at(lines, starts):
         original_end = next((i for i, line in enumerate(block[1:], 1)
                              if line.font == "MicrosoftYaHei" or compact(line.text).startswith("象曰")), len(block))
         appendix = next((i for i, line in enumerate(block[1:], 1)
                          if re.match(r"^(?:彖曰|文言曰)", compact(line.text))), len(block))
+        if appendix < len(block):
+            wenyan_parts.append(text(block[appendix:]))
         match = yao_start(block[0])
         label = match[1]
         position = "初二三四五上用".index(label[1] if label[0] in "九六" else label[0]) + 1
@@ -667,7 +758,7 @@ def yuan_yao(lines, number):
             "original": original, "commentary": text(block[original_end:appendix]),
         })
     figures.sort(key=lambda item: item["position"])
-    return figures
+    return figures, "\n\n".join(wenyan_parts)
 
 
 def ren_sections(pdf, images):
@@ -709,12 +800,22 @@ def ren_sections(pdf, images):
         top_notes = [line for line in lines if line.y <= image_box[3] + 12 and line.x > image_box[2] - 10
                      and line.page == start]
         ke = [line for line in top_notes if re.search(r"之[課课].*之[象像]|之[象像].*之[課课]", compact(line.text))]
+        ke_set = set(ke)
+        ke_indices = [i for i, l in enumerate(lines) if l in ke_set]
         description = []
         if picture is not None:
-            description = [line for line in lines[picture:] if line in top_notes and line not in ke]
-        historical = [line for line in top_notes if line not in ke and line not in description]
+            # 严禁越过课象行（修复 #11 地天泰图说误吞下段序卦首行的问题）
+            desc_stop = ke_indices[0] if ke_indices and ke_indices[0] > picture else len(lines)
+            description = [line for line in lines[picture:desc_stop] if line in top_notes and line not in ke_set]
+        desc_set = set(description)
+        historical_stop = picture if picture is not None else (ke_indices[0] if ke_indices else len(lines))
+        historical = [line for line in lines[:historical_stop] if line in top_notes and line not in ke_set and line not in desc_set]
         if not historical and picture is None:
             historical = [line for line in top_notes if "此卦" in line.text]
+        intro_start = (ke_indices[-1] + 1) if ke_indices else None
+        intro_end = exposition if exposition is not None else doctrine
+        intro_lines = lines[intro_start:intro_end] if (intro_start is not None and intro_end is not None and intro_start < intro_end) else []
+        intro_text = text(intro_lines, "")
         if exposition is not None:
             entries = lines[exposition + 1:doctrine]
             bullet_starts = positions(entries, rf"^[{NUMERALS}]+[、．.]")
@@ -724,17 +825,22 @@ def ren_sections(pdf, images):
         else:
             interpretations = []
         body = lines[doctrine + 1:] if doctrine is not None else lines
-        yao = yuan_yao(body, index)
+        yao, wenyan_text = yuan_yao(body, index)
         require([entry["position"] for entry in yao] == list(range(1, 8 if index <= 2 else 7))
                 and all(entry["original"] and entry["commentary"] for entry in yao),
                 f"人间道 p.{start} {traditional}：爻辞或倪解缺项")
         first_yao = [i for i, line in enumerate(body) if yao_start(line)]
-        result.append((traditional, f"/hexagrams/{image_name}", {
+        ren_record = {
             "pageStart": start, "pageEnd": stop - 1, "historicalNote": text(historical, ""),
             "pictureDescription": text(description, ""), "keXiang": text(ke, ""),
             "pictureInterpretations": interpretations, "guaCi": text(body[:first_yao[0]]) if first_yao else text(body),
             "yaoList": yao, "fullText": text(lines), "source": ref(REN, start, stop - 1, traditional),
-        }))
+        }
+        if intro_text:
+            ren_record["introText"] = intro_text
+        if wenyan_text:
+            ren_record["wenYanText"] = wenyan_text
+        result.append((traditional, f"/hexagrams/{image_name}", ren_record))
     return result
 
 
@@ -744,18 +850,32 @@ def di_sections(pdf):
     lines = lines[:end]
     starts = positions(lines, rf"^[{NUMERALS}]+、[^。]+{HEX}$")
     require(len(starts) == 64, f"地脉道：实得 {len(starts)} 卦标题")
+    bullet_split = re.compile(r"(?:(?<=^)|(?<=[。！？；]))(?=[一二三四五六七八九十]+、)")
     result = []
     for index, block in enumerate(blocks_at(lines, starts), 1):
         first = block[0]
         heading = compact(first.text)
         require(heading.endswith(chr(0x4DC0 + index - 1)), f"地脉道 p.{first.page} 卦序：{heading}")
         body = block[1:]
-        paragraphs = [text(part, "") for part in blocks_at(body, [0] + [
-            i for i, line in enumerate(body[1:], 1) if line.x - min(l.x for l in pdf.pages[line.page]) >= 14
-        ])]
+        body_flat = text(body, "")
+        chunks = [part.strip() for part in bullet_split.split(body_flat) if part.strip()]
+        has_bullets = any(re.match(r"^[一二三四五六七八九十]+、", part) for part in chunks)
+        if has_bullets:
+            if re.match(r"^[一二三四五六七八九十]+、", chunks[0]):
+                summary = ""
+                points = chunks
+            else:
+                summary = chunks[0]
+                points = chunks[1:]
+        else:
+            paragraphs = [text(part, "") for part in blocks_at(body, [0] + [
+                i for i, line in enumerate(body[1:], 1) if line.x - min(l.x for l in pdf.pages[line.page]) >= 14
+            ])]
+            summary = paragraphs[0]
+            points = paragraphs[1:]
         result.append({
-            "pageStart": first.page, "pageEnd": block[-1].page, "summary": paragraphs[0],
-            "points": paragraphs[1:] or paragraphs, "fullText": text(block),
+            "pageStart": first.page, "pageEnd": block[-1].page, "summary": summary,
+            "points": points, "fullText": text(block),
             "source": ref(DI, first.page, block[-1].page, heading),
         })
     return result
@@ -801,6 +921,7 @@ def ziwei_notes(notes):
     sihua = [{"name": m[1], "meaning": m[2]} for m in re.finditer(r"(化[科权禄忌])星性：([^；。]+)", sihua_text)]
     group_line = next(line for line in paragraphs if line.startswith("诸星分南斗星和北斗星"))
     stars = []
+    seen_stars = set()
     for group, members in re.findall(r"(南斗星|北斗星)：([^；。]+)", group_line):
         for member in re.split(r"[、，]", members):
             name = member.removesuffix("星")
@@ -808,14 +929,43 @@ def ziwei_notes(notes):
             records = [line for line in paragraphs if re.match(rf"^(?:{name}|{variant})(?:（[^）]*）)?星性", line)]
             require(records, f"笔记：{name} 星性段落未定位")
             stars.append({"name": name, "group": group, "traits": records[0].split("星性：", 1)[1]})
-    patterns = []
+            seen_stars.add(name)
+    # 补充原笔记总览句漏列但正文单段写明“星性：”的星曜（如北斗主星「巨门」及财星「禄存」）
+    extra_star_groups = {"巨门": "北斗星（补自正文星性）", "禄存": "辅星 · 财星"}
     for line in paragraphs:
-        match = re.match(r"^(?:【[^】]+】)?([^（：:]{2,15}格|紫府坐桓|七杀朝斗|月朗天门|日照雷门)（(.+?)）[：:]\s*(.+)", line)
-        if match:
-            patterns.append(dict(zip(("name", "condition", "meaning"), match.groups())))
-        elif (match := re.match(r"^(?:【[^】]+】)?(.+?)：((?:半空折翅|天罗地网).+)$", line)):
-            patterns.append({"name": "半空折翅" if "半空折翅" in match[2] else "天罗地网",
-                             "condition": match[1], "meaning": match[2]})
+        if m := re.match(r"^([\u4e00-\u9fff]{2,3})(?:（[^）]*）)?星性[：:](.+)", line):
+            sname = "紫微" if m[1] == "紫薇" else m[1]
+            if sname not in seen_stars and not sname.startswith("化"):
+                stars.append({"name": sname, "group": extra_star_groups.get(sname, "诸星"), "traits": m[2].strip()})
+                seen_stars.add(sname)
+    patterns = []
+    seen_patterns = set()
+
+    def add_pattern(name, condition, meaning):
+        key = (name.strip(), condition.strip(), meaning.strip())
+        if key not in seen_patterns:
+            seen_patterns.add(key)
+            patterns.append({"name": key[0], "condition": key[1], "meaning": key[2]})
+
+    for line in paragraphs:
+        cleaned = re.sub(r"^【[^】]+】", "", line).strip()
+        if match := re.match(
+            r"^([^（：:]{2,15}格|紫府坐桓|七杀朝斗|月朗天门|日照雷门|泛水桃花|英星入命|水澄桂萼|日月夹命|日月科禄丑未中)（(.+?)）[：:，,]?\s*(.+)",
+            cleaned,
+        ):
+            add_pattern(*match.groups())
+        elif match := re.match(
+            r"^(巨日格|雄宿朝元格|日月夹命|日月反背格|水澄桂萼|机月同梁)[：:]\s*(.+)",
+            cleaned,
+        ):
+            add_pattern(match[1], "笔记原论", match[2])
+        elif match := re.match(r"^(.+?)[：:]\s*((?:半空折翅|天罗地网).+)$", cleaned):
+            add_pattern("半空折翅" if "半空折翅" in match[2] else "天罗地网", match[1], match[2])
+        elif match := re.match(r"^(.+?)=\s*([\u4e00-\u9fff]{2,8}格)$", cleaned):
+            add_pattern(match[2], match[1], cleaned)
+        elif "火贪格" in cleaned:
+            part = cleaned[cleaned.index("火贪格"):]
+            add_pattern("火贪格", "贪狼、七杀、破军最希望遇到火星、铃星", part)
     face = [{"topic": m[1], "content": m[2]} for line in paragraphs
             if (m := re.match(r"^(面相|气色)[：:—]+(.+)", line))]
     return {
@@ -991,7 +1141,7 @@ def wuxing(pdf, di_pdf, trigrams, nei, herbs, song, meridians):
                 "dimension": "先天命 vs 后天运",
                 "xiantian": f"先天为命（天文、紫微斗数与易经推命）：{ming_yun_quote}",
                 "houtian": f"后天为运（阳宅地脉定位与人间道修为）：{san_cai_quote}",
-                "source": ref(TIAN, 74, section="《地脉道》序言与《天机道》三才总论"),
+                "source": ref(TIAN, 74, section="《地脉道》序言第 7 页与《天机道》三才总论"),
             },
         ],
         "tianganTable": tiangan, "dizhiTable": dizhi, "nayinJiazi": sound,
@@ -1037,7 +1187,7 @@ def main():
             (REN, "天纪", "hexagrams64, tianji", f"{len(hexagrams)} 卦、{len(list(image_dir.glob('*.png')))} 幅原图"),
             (TIAN, "天纪", "bagua, hexagrams64, wuxing, tianji", f"{len(trigrams)} 卦、{len(hexagrams)} 世应表、144 命身格"),
             (DI, "天纪", "hexagrams64, tianji", f"{len(hexagrams)} 卦阳宅解"),
-            (NOTES, "天纪", "bagua, wuxing, tianji", f"{len(tianji_data['ziweiNotes']['stars'])} 南北斗主星"),
+            (NOTES, "天纪", "bagua, wuxing, tianji", f"{len(tianji_data['ziweiNotes']['stars'])} 颗星曜、{len(tianji_data['ziweiNotes']['patterns'])} 项格局"),
             (SHANG, "人纪", "shanghanlun", f"{len(shang['clauses'])} 条"),
             (JIN, "人纪", "jingui", f"{len(jin['chapters'])} 篇（含续伤寒篇）"),
             (HERBS, "人纪", "shennong, wuxing", f"{len(herbs['herbs'])} 个药目"),
