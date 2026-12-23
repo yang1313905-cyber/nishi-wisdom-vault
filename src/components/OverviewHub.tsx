@@ -20,7 +20,8 @@ export type AppSection =
   | 'liuyao'
   | 'wuxing'
   | 'tianji'
-  | 'renji';
+  | 'renji'
+  | 'gaiming';
 
 interface OverviewHubProps {
   manifest: CorpusManifest;
