@@ -8,10 +8,12 @@ import {
   Home,
   Moon,
   Search,
+  Sparkles,
   Stethoscope,
   Sun,
 } from 'lucide-react';
 import { BaguaCompassModule } from './components/BaguaCompassModule';
+import { GaimingVaultModule } from './components/GaimingVaultModule';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { LiuyaoWorkbench } from './components/LiuyaoWorkbench';
 import { OverviewHub, type AppSection } from './components/OverviewHub';
@@ -39,6 +41,7 @@ const NAV_ITEMS: Array<{
   { id: 'wuxing', label: '五行与先后天', shortLabel: '五行', icon: Flame },
   { id: 'tianji', label: '天纪算演台', shortLabel: '天纪', icon: Home },
   { id: 'renji', label: '人纪与临床库', shortLabel: '人纪', icon: Stethoscope },
+  { id: 'gaiming', label: '改命实录', shortLabel: '改命', icon: Sparkles },
 ];
 
 export default function App() {
@@ -333,6 +336,12 @@ function AppShell() {
                 <RenjiLibraryModule jumpRequest={renjiTarget} />
               </div>
             )}
+
+            {visitedSections.has('gaiming') && (
+              <div className={section === 'gaiming' ? 'block' : 'hidden'}>
+                <GaimingVaultModule />
+              </div>
+            )}
           </>
         )}
       </main>
@@ -355,7 +364,7 @@ function AppShell() {
 
       {/* 手机/平板底部固定单手导航栏 */}
       <nav
-        className="safe-pb fixed right-0 bottom-0 left-0 z-40 grid grid-cols-6 backdrop-blur-md lg:hidden"
+        className="safe-pb fixed right-0 bottom-0 left-0 z-40 grid grid-cols-7 backdrop-blur-md lg:hidden"
         style={{
           background:
             theme === 'dark'

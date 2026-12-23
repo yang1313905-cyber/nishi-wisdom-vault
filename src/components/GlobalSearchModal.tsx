@@ -140,97 +140,107 @@ export function GlobalSearchModal({
       const timer = setTimeout(async () => {
         try {
           const [sh, jg, sn, nj, cl] = await Promise.all([
-            loadShanghan(),
-            loadJingui(),
-            loadShennong(),
-            loadNeijing(),
-            loadClinical(),
+            loadShanghan().catch(() => null),
+            loadJingui().catch(() => null),
+            loadShennong().catch(() => null),
+            loadNeijing().catch(() => null),
+            loadClinical().catch(() => null),
           ]);
           if (cancelled) return;
 
           const deep: SearchHit[] = [...quick];
 
-          for (const c of sh.clauses) {
-            if (c.original.includes(q) || c.commentary.includes(q) || c.formulas.some((f) => f.includes(q))) {
-              deep.push({
-                id: `sh-${c.id}`,
-                category: `伤寒论 · ${c.section}`,
-                title: c.original.slice(0, 55) || c.title,
-                snippet: c.commentary.slice(0, 90),
-                action: () => {
-                  onJumpToRenji('shanghan', q);
-                  onClose();
-                },
-              });
-              if (deep.filter((d) => d.id.startsWith('sh-')).length >= 6) break;
-            }
-          }
-
-          for (const h of sn.herbs) {
-            if (h.name.includes(q) || h.originalText.includes(q) || h.commentary.includes(q)) {
-              deep.push({
-                id: `sn-${h.id}`,
-                category: `神农本草经 · ${h.grade}`,
-                title: `${h.name}（${h.nature || h.taste.join('')}）`,
-                snippet: (h.originalText || h.commentary).slice(0, 90),
-                action: () => {
-                  onJumpToRenji('shennong', h.name);
-                  onClose();
-                },
-              });
-              if (deep.filter((d) => d.id.startsWith('sn-')).length >= 6) break;
-            }
-          }
-
-          for (const ch of jg.chapters) {
-            for (const e of ch.entries) {
-              if (e.heading.includes(q) || e.content.includes(q)) {
+          if (sh) {
+            for (const c of sh.clauses) {
+              if (c.original.includes(q) || c.commentary.includes(q) || c.formulas.some((f) => f.includes(q))) {
                 deep.push({
-                  id: `jg-${e.id}`,
-                  category: `金匮要略 · ${ch.title}`,
-                  title: e.heading,
-                  snippet: e.content.slice(0, 90),
+                  id: `sh-${c.id}`,
+                  category: `伤寒论 · ${c.section}`,
+                  title: c.original.slice(0, 55) || c.title,
+                  snippet: c.commentary.slice(0, 90),
                   action: () => {
-                    onJumpToRenji('jingui', q);
+                    onJumpToRenji('shanghan', q);
                     onClose();
                   },
                 });
-                break;
+                if (deep.filter((d) => d.id.startsWith('sh-')).length >= 6) break;
               }
             }
-            if (deep.filter((d) => d.id.startsWith('jg-')).length >= 5) break;
           }
 
-          for (const ch of nj.chapters) {
-            const p = ch.paragraphs.find((item) => item.text.includes(q));
-            if (p) {
-              deep.push({
-                id: `nj-${ch.id}`,
-                category: `黄帝内经 · ${ch.title}`,
-                title: ch.title,
-                snippet: p.text.slice(0, 90),
-                action: () => {
-                  onJumpToRenji('neijing', q);
-                  onClose();
-                },
-              });
-              if (deep.filter((d) => d.id.startsWith('nj-')).length >= 5) break;
+          if (sn) {
+            for (const h of sn.herbs) {
+              if (h.name.includes(q) || h.originalText.includes(q) || h.commentary.includes(q)) {
+                deep.push({
+                  id: `sn-${h.id}`,
+                  category: `神农本草经 · ${h.grade}`,
+                  title: `${h.name}（${h.nature || h.taste.join('')}）`,
+                  snippet: (h.originalText || h.commentary).slice(0, 90),
+                  action: () => {
+                    onJumpToRenji('shennong', h.name);
+                    onClose();
+                  },
+                });
+                if (deep.filter((d) => d.id.startsWith('sn-')).length >= 6) break;
+              }
             }
           }
 
-          for (const item of cl.yian.cases) {
-            if (item.title.includes(q) || item.content.includes(q)) {
-              deep.push({
-                id: `ya-${item.id}`,
-                category: `倪师医案 · ${item.date}`,
-                title: item.title,
-                snippet: item.content.slice(0, 90),
-                action: () => {
-                  onJumpToRenji('yian', q);
-                  onClose();
-                },
-              });
-              if (deep.filter((d) => d.id.startsWith('ya-')).length >= 5) break;
+          if (jg) {
+            for (const ch of jg.chapters) {
+              for (const e of ch.entries) {
+                if (e.heading.includes(q) || e.content.includes(q)) {
+                  deep.push({
+                    id: `jg-${e.id}`,
+                    category: `金匮要略 · ${ch.title}`,
+                    title: e.heading,
+                    snippet: e.content.slice(0, 90),
+                    action: () => {
+                      onJumpToRenji('jingui', q);
+                      onClose();
+                    },
+                  });
+                  break;
+                }
+              }
+              if (deep.filter((d) => d.id.startsWith('jg-')).length >= 5) break;
+            }
+          }
+
+          if (nj) {
+            for (const ch of nj.chapters) {
+              const p = ch.paragraphs.find((item) => item.text.includes(q));
+              if (p) {
+                deep.push({
+                  id: `nj-${ch.id}`,
+                  category: `黄帝内经 · ${ch.title}`,
+                  title: ch.title,
+                  snippet: p.text.slice(0, 90),
+                  action: () => {
+                    onJumpToRenji('neijing', q);
+                    onClose();
+                  },
+                });
+                if (deep.filter((d) => d.id.startsWith('nj-')).length >= 5) break;
+              }
+            }
+          }
+
+          if (cl) {
+            for (const item of cl.yian.cases) {
+              if (item.title.includes(q) || item.content.includes(q)) {
+                deep.push({
+                  id: `ya-${item.id}`,
+                  category: `倪师医案 · ${item.date}`,
+                  title: item.title,
+                  snippet: item.content.slice(0, 90),
+                  action: () => {
+                    onJumpToRenji('yian', q);
+                    onClose();
+                  },
+                });
+                if (deep.filter((d) => d.id.startsWith('ya-')).length >= 5) break;
+              }
             }
           }
 
