@@ -1,401 +1,169 @@
-import { useEffect, useState } from 'react';
-import { BookOpen, Compass, Search, Stethoscope, X } from 'lucide-react';
-import {
-  loadClinical,
-  loadJingui,
-  loadNeijing,
-  loadShanghan,
-  loadShennong,
-} from '../hooks/useWisdomData';
-import type { BaguaItem, Hexagram64, TianjiDataset } from '../types/wisdom';
-import type { AppSection } from './OverviewHub';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, BookOpen, Compass, Search, X } from 'lucide-react';
+import { loadClinical, loadJingui, loadNeijing, loadShanghan, loadShennong } from '../hooks/useWisdomData';
+import { searchVault, type Books, type SearchHit } from '../engine/vaultSearch';
+import type { BaguaItem, Hexagram64, TianjiDataset, TrigramKey } from '../types/wisdom';
 import type { RenjiSubTab } from './RenjiLibraryModule';
+import './GlobalSearch.css';
 
 interface GlobalSearchModalProps {
-  open: boolean;
+  initialQuery: string;
   onClose: () => void;
   baguaList: BaguaItem[];
   hexagrams: Hexagram64[];
   tianji: TianjiDataset;
   onJumpToHexagram: (num: number) => void;
-  onJumpToSection: (section: AppSection) => void;
-  onJumpToRenji: (tab: RenjiSubTab, query: string) => void;
+  onJumpToBagua: (key: TrigramKey) => void;
+  onJumpToStar: (name: string) => void;
+  onJumpToRenji: (tab: RenjiSubTab, query: string, id: string) => void;
 }
 
-interface SearchHit {
-  id: string;
-  category: string;
-  title: string;
-  snippet: string;
-  action: () => void;
+function Highlight({ text, q }: { text: string; q: string }) {
+  if (!q || !text.includes(q)) return text;
+  return text.split(q).map((part, i) => (
+    <Fragment key={i}>{i > 0 && <mark>{q}</mark>}{part}</Fragment>
+  ));
 }
 
 export function GlobalSearchModal({
-  open,
-  onClose,
-  baguaList,
-  hexagrams,
-  tianji,
-  onJumpToHexagram,
-  onJumpToSection,
-  onJumpToRenji,
+  initialQuery, onClose, baguaList, hexagrams, tianji, onJumpToHexagram,
+  onJumpToBagua, onJumpToStar, onJumpToRenji,
 }: GlobalSearchModalProps) {
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [searchingDeep, setSearchingDeep] = useState(false);
+  const [query, setQuery] = useState(initialQuery);
+  const [books, setBooks] = useState<Books>();
+  const [category, setCategory] = useState('');
+  const [selection, setSelection] = useState('');
+  const [limit, setLimit] = useState(30);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const q = query.trim();
+  const matches = useMemo(() => searchVault(q, baguaList, hexagrams, tianji, books),
+    [q, baguaList, hexagrams, tianji, books]);
+  const categories = useMemo(() => [...new Set(matches.map(hit => hit.category))], [matches]);
+  const hits = category ? matches.filter(hit => hit.category === category) : matches;
+  const active = Math.max(0, hits.findIndex(hit => hit.key === selection));
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const el = dialog.current!;
+    el.showModal();
+    input.current?.focus();
+    return () => el.close();
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
-    const q = query.trim();
-    if (!q) {
-      setHits([]);
-      return;
-    }
-
+    if (!q || books) return;
     let cancelled = false;
-    const quick: SearchHit[] = [];
+    const timer = window.setTimeout(async () => {
+      const data = await Promise.all([
+        loadShanghan().catch(() => null), loadJingui().catch(() => null),
+        loadShennong().catch(() => null), loadNeijing().catch(() => null),
+        loadClinical().catch(() => null),
+      ]);
+      if (!cancelled) setBooks(data);
+    }, 180);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [q, books]);
 
-    // 1. 八卦
-    for (const b of baguaList) {
-      if (
-        b.name.includes(q) ||
-        b.nature.includes(q) ||
-        b.xingwuText.includes(q) ||
-        b.houtian.familyRole.includes(q)
-      ) {
-        quick.push({
-          id: `bg-${b.key}`,
-          category: '八卦 · 天机道',
-          title: `${b.symbol} ${b.name}卦（${b.nature} · ${b.houtian.familyRole}）`,
-          snippet: b.xingwuText.slice(0, 90),
-          action: () => {
-            onJumpToSection('bagua');
-            onClose();
-          },
-        });
-      }
+  useEffect(() => {
+    if (selection) document.getElementById('hit-' + active)?.scrollIntoView({block: 'nearest'});
+  }, [selection, active]);
+
+  function changeQuery(value: string) {
+    setQuery(value);
+    chooseCategory('');
+  }
+
+  function chooseCategory(name: string) {
+    setCategory(name);
+    setSelection('');
+    setLimit(30);
+    results.current?.scrollTo(0, 0);
+    input.current?.focus();
+  }
+
+  function choose({destination: dest}: SearchHit) {
+    dialog.current?.close();
+    onClose();
+    switch (dest.tab) {
+      case 'bagua': return onJumpToBagua(dest.key);
+      case 'liuyao': return onJumpToHexagram(dest.number);
+      case 'tianji': return onJumpToStar(dest.name);
+      default: return onJumpToRenji(dest.tab, q, dest.id);
     }
+  }
 
-    // 2. 六十四卦（人间道 + 地脉道）
-    for (const h of hexagrams) {
-      if (
-        h.name.includes(q) ||
-        h.shortName.includes(q) ||
-        h.renjiandao.fullText.includes(q) ||
-        h.dimaidao.fullText.includes(q)
-      ) {
-        const idxRj = h.renjiandao.fullText.indexOf(q);
-        const idxDm = h.dimaidao.fullText.indexOf(q);
-        const snippet =
-          idxRj >= 0
-            ? `【人间道】${h.renjiandao.fullText.slice(Math.max(0, idxRj - 15), idxRj + 75)}`
-            : idxDm >= 0
-              ? `【地脉道】${h.dimaidao.fullText.slice(Math.max(0, idxDm - 15), idxDm + 75)}`
-              : h.renjiandao.keXiang || h.dimaidao.summary.slice(0, 80);
-
-        quick.push({
-          id: `hex-${h.number}`,
-          category: '六十四卦 · 人间道/地脉道',
-          title: `${h.unicode} 第 ${h.number} 卦 · ${h.name}`,
-          snippet,
-          action: () => {
-            onJumpToHexagram(h.number);
-            onClose();
-          },
-        });
-        if (quick.length >= 16) break;
-      }
-    }
-
-    // 3. 紫微/面相笔记
-    for (const st of tianji.ziweiNotes.stars) {
-      if (st.name.includes(q) || st.traits.includes(q)) {
-        quick.push({
-          id: `star-${st.name}`,
-          category: '紫微星曜 · 听课笔记',
-          title: st.name,
-          snippet: st.traits.slice(0, 90),
-          action: () => {
-            onJumpToSection('tianji');
-            onClose();
-          },
-        });
-      }
-    }
-
-    setHits(quick);
-
-    // 异步跨人纪 5 部典籍与临床实录深度检索
-    if (q.length >= 2) {
-      setSearchingDeep(true);
-      const timer = setTimeout(async () => {
-        try {
-          const [sh, jg, sn, nj, cl] = await Promise.all([
-            loadShanghan().catch(() => null),
-            loadJingui().catch(() => null),
-            loadShennong().catch(() => null),
-            loadNeijing().catch(() => null),
-            loadClinical().catch(() => null),
-          ]);
-          if (cancelled) return;
-
-          const deep: SearchHit[] = [...quick];
-
-          if (sh) {
-            for (const c of sh.clauses) {
-              if (c.original.includes(q) || c.commentary.includes(q) || c.formulas.some((f) => f.includes(q))) {
-                deep.push({
-                  id: `sh-${c.id}`,
-                  category: `伤寒论 · ${c.section}`,
-                  title: c.original.slice(0, 55) || c.title,
-                  snippet: c.commentary.slice(0, 90),
-                  action: () => {
-                    onJumpToRenji('shanghan', q);
-                    onClose();
-                  },
-                });
-                if (deep.filter((d) => d.id.startsWith('sh-')).length >= 6) break;
-              }
-            }
-          }
-
-          if (sn) {
-            for (const h of sn.herbs) {
-              if (h.name.includes(q) || h.originalText.includes(q) || h.commentary.includes(q)) {
-                deep.push({
-                  id: `sn-${h.id}`,
-                  category: `神农本草经 · ${h.grade}`,
-                  title: `${h.name}（${h.nature || h.taste.join('')}）`,
-                  snippet: (h.originalText || h.commentary).slice(0, 90),
-                  action: () => {
-                    onJumpToRenji('shennong', h.name);
-                    onClose();
-                  },
-                });
-                if (deep.filter((d) => d.id.startsWith('sn-')).length >= 6) break;
-              }
-            }
-          }
-
-          if (jg) {
-            for (const ch of jg.chapters) {
-              for (const e of ch.entries) {
-                if (e.heading.includes(q) || e.content.includes(q)) {
-                  deep.push({
-                    id: `jg-${e.id}`,
-                    category: `金匮要略 · ${ch.title}`,
-                    title: e.heading,
-                    snippet: e.content.slice(0, 90),
-                    action: () => {
-                      onJumpToRenji('jingui', q);
-                      onClose();
-                    },
-                  });
-                  break;
-                }
-              }
-              if (deep.filter((d) => d.id.startsWith('jg-')).length >= 5) break;
-            }
-          }
-
-          if (nj) {
-            for (const ch of nj.chapters) {
-              const p = ch.paragraphs.find((item) => item.text.includes(q));
-              if (p) {
-                deep.push({
-                  id: `nj-${ch.id}`,
-                  category: `黄帝内经 · ${ch.title}`,
-                  title: ch.title,
-                  snippet: p.text.slice(0, 90),
-                  action: () => {
-                    onJumpToRenji('neijing', q);
-                    onClose();
-                  },
-                });
-                if (deep.filter((d) => d.id.startsWith('nj-')).length >= 5) break;
-              }
-            }
-          }
-
-          if (cl) {
-            for (const item of cl.yian.cases) {
-              if (item.title.includes(q) || item.content.includes(q)) {
-                deep.push({
-                  id: `ya-${item.id}`,
-                  category: `倪师医案 · ${item.date}`,
-                  title: item.title,
-                  snippet: item.content.slice(0, 90),
-                  action: () => {
-                    onJumpToRenji('yian', q);
-                    onClose();
-                  },
-                });
-                if (deep.filter((d) => d.id.startsWith('ya-')).length >= 5) break;
-              }
-            }
-          }
-
-          if (!cancelled) {
-            setHits(deep);
-            setSearchingDeep(false);
-          }
-        } catch {
-          if (!cancelled) setSearchingDeep(false);
-        }
-      }, 180);
-
-      return () => {
-        cancelled = true;
-        clearTimeout(timer);
-      };
-    } else {
-      setSearchingDeep(false);
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    open,
-    query,
-    baguaList,
-    hexagrams,
-    tianji,
-    onJumpToHexagram,
-    onJumpToSection,
-    onJumpToRenji,
-    onClose,
-  ]);
-
-  if (!open) return null;
-
+  const visibleCount = Math.max(limit, active + 1);
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-3 pt-4 backdrop-blur-xs sm:px-4 sm:pt-16"
-      onClick={onClose}
-    >
-      <div
-        className="wisdom-card w-full max-w-2xl overflow-hidden"
-        style={{ boxShadow: 'var(--shadow-float)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          className="flex items-center gap-2.5 px-3.5 py-3 sm:gap-3 sm:px-4 sm:py-3.5"
-          style={{ borderBottom: '1px solid var(--border-hairline)' }}
-        >
-          <Search className="h-5 w-5 shrink-0" style={{ color: 'var(--accent-cinnabar)' }} />
-          <input
-            autoFocus
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜卦名、方剂、症状、本草、星曜..."
-            className="w-full bg-transparent text-base outline-none sm:text-sm"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:opacity-75"
-            aria-label="关闭搜索"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <dialog className="lookup" ref={dialog} onCancel={onClose} aria-label="检索倪师原典"
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="lookup-frame">
+        <div className="lookup-bar">
+          <Search size={21} />
+          <input ref={input} value={query} role="combobox" aria-label="检索关键词"
+            aria-expanded={!!hits.length} aria-controls="lookup-options" autoComplete="off"
+            aria-activedescendant={hits.length ? 'hit-' + active : undefined}
+            placeholder="搜索卦名、方剂、本草、医案…"
+            onChange={e => changeQuery(e.target.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || !hits.length) return;
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                choose(hits[active]);
+              } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                const delta = event.key === 'ArrowDown' ? 1 : -1;
+                const next = Math.max(0, Math.min(hits.length - 1, active + delta));
+                setSelection(hits[next].key);
+              }
+            }} />
+          {query && <button onClick={() => changeQuery('')}>清空</button>}
+          <button aria-label="关闭搜索" onClick={onClose}><X size={19} /></button>
         </div>
-
-        <div className="max-h-[76dvh] overflow-y-auto p-3 sm:max-h-[65vh]">
-          {!query.trim() ? (
-            <div className="space-y-3 p-4 text-xs" style={{ color: 'var(--ink-muted)' }}>
-              <div>试试输入热门关键词立即跨典籍检索：</div>
-              <div className="flex flex-wrap gap-2">
-                {['地天泰', '水雷屯', '桂枝汤', '附子', '小柴胡汤', '紫微', '五行', '舌癌'].map(
-                  (kw) => (
-                    <button
-                      key={kw}
-                      type="button"
-                      onClick={() => setQuery(kw)}
-                      className="cursor-pointer rounded-lg px-2.5 py-1.5 font-medium"
-                      style={{
-                        background: 'var(--bg-elevated)',
-                        color: 'var(--ink-primary)',
-                        border: '1px solid var(--border-hairline)',
-                      }}
-                    >
-                      {kw}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
-          ) : hits.length === 0 && !searchingDeep ? (
-            <div className="p-8 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-              未在 11 份文献中检索到「{query}」
+        {categories.length > 1 && (
+          <div className="lookup-categories" role="group" aria-label="按来源筛选">
+            {['', ...categories].map(name => (
+              <button key={name} aria-pressed={name === category} onClick={() => chooseCategory(name)}>
+                {name || '全部'}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="lookup-body" ref={results}>
+          {!q ? (
+            <div className="lookup-hints">
+              <strong className="font-serif-cn">检索倪师原典</strong>
+              <p>可输入关键词，或用 1 至 64 的卦序直达卦象。</p>
+              {['地天泰', '水雷屯', '桂枝汤', '人参', '小柴胡汤', '紫微', '五行', '阴阳'].map(term =>
+                <button key={term} onClick={() => changeQuery(term)}>{term}</button>)}
             </div>
           ) : (
-            <div className="space-y-1.5">
-              {searchingDeep && (
-                <div className="px-2 py-1 text-xs" style={{ color: 'var(--accent-gold)' }}>
-                  正在深度检索《伤寒论》《金匮》《神农本草经》《黄帝内经》《医案》...
-                </div>
-              )}
-              {hits.map((hit) => (
-                <button
-                  key={hit.id}
-                  type="button"
-                  onClick={hit.action}
-                  className="flex w-full cursor-pointer items-start gap-3 rounded-xl p-3 text-left transition hover:opacity-90"
-                  style={{
-                    background: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                >
-                  <span className="mt-0.5 shrink-0" style={{ color: 'var(--accent-gold)' }}>
-                    {hit.category.includes('卦') ? (
-                      <Compass className="h-4 w-4" />
-                    ) : hit.category.includes('伤寒') ||
-                      hit.category.includes('金匮') ||
-                      hit.category.includes('医案') ? (
-                      <Stethoscope className="h-4 w-4" />
-                    ) : (
-                      <BookOpen className="h-4 w-4" />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                        style={{
-                          background: 'var(--bg-surface)',
-                          color: 'var(--accent-cinnabar)',
-                        }}
-                      >
-                        {hit.category}
+            <>
+              <div role="status" className="lookup-count">
+                {!books ? '正在检索医典和地纪…' : hits.length ? '找到 ' + hits.length + ' 条相关内容' : '当前未找到匹配内容，试试更短的关键词。'}
+                {books?.includes(null) && <button onClick={() => setBooks(undefined)}>部分文献载入失败，点击重试</button>}
+              </div>
+              <div role="listbox" id="lookup-options" aria-label="检索结果">
+                {hits.slice(0, visibleCount).map((hit, i) => (
+                  <button key={hit.key} role="option" id={'hit-' + i} aria-selected={active === i}
+                    tabIndex={-1} className="lookup-hit" onClick={() => choose(hit)}>
+                    {hit.category.includes('卦') ? <Compass size={17} /> : <BookOpen size={17} />}
+                    <span>
+                      <span className="lookup-title"><small>{hit.category}</small>
+                        <strong className="font-serif-cn"><Highlight text={hit.title} q={q} /></strong>
                       </span>
-                      <span className="font-serif-cn truncate text-sm font-bold">
-                        {hit.title}
-                      </span>
-                    </div>
-                    <p
-                      className="mt-1 line-clamp-2 text-xs leading-5"
-                      style={{ color: 'var(--ink-secondary)' }}
-                    >
-                      {hit.snippet}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+                      <span className="lookup-snippet"><Highlight text={hit.snippet} q={q} /></span>
+                    </span>
+                    <ArrowUpRight size={16} />
+                  </button>
+                ))}
+              </div>
+              {hits.length > visibleCount && <button className="lookup-more" onClick={() => setLimit(visibleCount + 30)}>查看更多结果</button>}
+            </>
           )}
         </div>
+        <div className="lookup-footer">↑ ↓ 选择　　回车打开　　Esc 关闭</div>
       </div>
-    </div>
+    </dialog>
   );
 }

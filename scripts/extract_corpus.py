@@ -1203,7 +1203,7 @@ def main():
             epoch = max(int((directory / file).stat().st_mtime) for file, *_ in included)
         manifest = {
             "generatedAt": datetime.fromtimestamp(int(epoch), timezone.utc).isoformat(),
-            "sourceDirectory": str(directory), "includedFiles": [
+            "sourceDirectory": directory.name, "includedFiles": [
                 {"file": file, "category": category, "pages": expected.get(file),
                  "chars": len(pdfs[file].text() if file in pdfs else docs[file]),
                  "moduleTarget": target, "itemCountLabel": count}

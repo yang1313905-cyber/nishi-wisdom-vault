@@ -1,0 +1,294 @@
+/* 八卦、五行图共用五色，避免在暗色纸面上沿用低对比度的墨色。 */
+.cosmology {
+  --phase-wood: #20644e;
+  --phase-fire: #a43723;
+  --phase-earth: #896020;
+  --phase-metal: #535c68;
+  --phase-water: #215781;
+  --atlas-rule: color-mix(in srgb, var(--accent-gold) 32%, transparent);
+  --atlas-green: #153f3e;
+  --atlas-paper: #fff9e9;
+  min-width: 0;
+}
+
+[data-theme="dark"] .cosmology {
+  --phase-wood: #83d2ab;
+  --phase-fire: #ff9983;
+  --phase-earth: #eac17d;
+  --phase-metal: #cbd4db;
+  --phase-water: #94c8ee;
+}
+
+.cosmology :is(button, select, input):focus-visible {
+  outline: 2px solid var(--accent-cinnabar);
+  outline-offset: 2px;
+}
+.cosmology :is(button, select) { cursor: pointer; }
+.cosmology [title^="文献原文出处"] { max-width: 100%; }
+.atlas-heading, .atlas-heading > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+  align-items: center;
+}
+.atlas-heading { justify-content: space-between; }
+.atlas-heading h1 {
+  font-size: clamp(1.625rem, 2.5vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .065em;
+}
+.atlas-switch {
+  display: flex;
+  align-self: center;
+  padding: 3px;
+  border: 1px solid var(--border-hairline);
+  border-radius: .75rem;
+  background: var(--bg-elevated);
+}
+.atlas-switch button, .atlas-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.625rem;
+  padding: .4rem 1rem;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  border-radius: .55rem;
+  transition: color .18s, background-color .18s;
+}
+.atlas-action {
+  padding-inline: .75rem;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+.atlas-switch button:hover, .atlas-action:hover { background: var(--accent-jade-soft); }
+.atlas-switch button[aria-pressed=true], .atlas-action.atlas-primary {
+  background: var(--atlas-green);
+  color: var(--atlas-paper);
+  box-shadow: inset 0 0 0 1px #a9c4b14d;
+}
+.atlas-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+  isolation: isolate;
+  overflow: clip;
+}
+.atlas-plate {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: clamp(1rem, 2vw, 2rem);
+  background: radial-gradient(ellipse at center, var(--bg-surface), var(--accent-gold-soft));
+  border-inline-end: 1px solid var(--atlas-rule);
+}
+.atlas-plate, .gua-manual {
+  scroll-margin-top: 6rem;
+  outline: none;
+}
+.atlas-dial {
+  display: block;
+  width: 100%;
+  max-width: 35rem;
+  height: auto;
+  user-select: none;
+  margin-block: auto;
+  filter: drop-shadow(0 7px 6px #2c21151c);
+}
+.atlas-dial text { pointer-events: none; }
+.atlas-needle { transition: transform .46s cubic-bezier(.2,.75,.25,1); }
+.atlas-caption { text-align: center; color: var(--ink-secondary); font-size: .8125rem; }
+.atlas-caption strong { display: block; color: var(--ink-primary); font-size: .9375rem; margin-bottom: .25rem; }
+.gua-sector, .phase-node {
+  cursor: pointer;
+  touch-action: manipulation;
+  outline: none;
+}
+.gua-sector { color: var(--ink-primary); }
+.gua-wedge {
+  fill: var(--bg-surface);
+  stroke: var(--atlas-rule);
+  stroke-width: 1.25;
+  transition: fill .2s;
+}
+.gua-sector[data-inner=true] .gua-wedge { fill: var(--bg-elevated); }
+.gua-sector:hover .gua-wedge { fill: color-mix(in srgb, var(--bg-surface) 83%, var(--accent-gold)); }
+.gua-sector[aria-pressed=true] { color: var(--atlas-paper); }
+.gua-sector[aria-pressed=true] .gua-wedge { fill: #1b514b; stroke: #cbad72; }
+.gua-sector:is([data-slot="上"], [data-slot="重"]) .gua-wedge { fill: #953729; }
+.gua-sector:focus-visible .gua-wedge { stroke: var(--accent-cinnabar); stroke-width: 6; }
+.gua-sector[aria-pressed=true]:focus-visible .gua-wedge { stroke: #fcda85; }
+.atlas-notes {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(1.25rem, 3vw, 2.75rem);
+}
+.gua-study, .gua-composer, .phase-notes { display: grid; min-width: 0; gap: 1.25rem; }
+.atlas-identity { display: flex; gap: 1.35rem; align-items: center; }
+.atlas-identity h2 { font-size: clamp(1.7rem, 2.6vw, 2.375rem); line-height: 1.4; font-weight: 700; letter-spacing: .04em; }
+.atlas-identity p, .gua-pair p { font-size: .875rem; color: var(--ink-secondary); margin-top: .25rem; }
+.gua-pair, .gua-slots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.gua-pair {
+  padding-block: 1.15rem;
+  border-block: 1px solid var(--atlas-rule);
+}
+.gua-pair > div + div { border-left: 1px solid var(--atlas-rule); padding-left: 1.5rem; }
+.gua-pair h3, .atlas-quote h3 { font-size: .875rem; color: var(--accent-jade); font-weight: 650; margin-bottom: .45rem; }
+.gua-pair > div:first-child h3 { color: var(--accent-gold); }
+.gua-pair b { font-size: clamp(1rem,1.4vw,1.25rem); }
+.gua-najia {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  color: var(--ink-secondary);
+  font-size: .875rem;
+}
+.gua-najia b { color: var(--ink-primary); }
+.atlas-quote {
+  padding: 1.25rem;
+  border-left: 2px solid var(--accent-cinnabar);
+  background: color-mix(in srgb, var(--bg-elevated) 60%, transparent);
+}
+.atlas-quote h3 { color: var(--accent-cinnabar); }
+.atlas-quote blockquote { white-space: pre-line; font-size: 1.0625rem; line-height: 1.95; }
+.atlas-quote [title] { margin-top: .75rem; }
+.gua-composer { padding-bottom: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--atlas-rule); }
+.gua-slots { gap: .75rem; }
+.gua-slot {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  border-radius: .75rem;
+  padding: .65rem;
+  color: var(--accent-cinnabar);
+  border: 1px solid var(--border-strong);
+}
+.gua-slot + .gua-slot { color: var(--accent-jade); }
+.gua-slot[data-current=true] {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.gua-slot button { display: grid; place-items: center; gap: .25rem; flex: 1; padding-block: .25rem; font-weight: 650; }
+.gua-slot b { font-size: 1.15rem; color: var(--ink-primary); }
+.gua-slot small { font-size: .8125rem; color: var(--ink-secondary); font-weight: 400; }
+.gua-slot button > div { margin-block: .4rem; }
+.gua-slot select {
+  width: 100%;
+  min-height: 2.75rem;
+  font-size: .875rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .5rem;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+.gua-result { padding: 1rem; background: var(--accent-gold-soft); border-radius: .75rem; }
+
+@media (min-width: 961px) {
+  .atlas-plate { position: sticky; top: 5rem; align-self: start; }
+  .atlas-spread {
+    background-image: linear-gradient(to right, var(--accent-gold-soft) 48%, transparent 48%);
+  }
+}
+@media (max-width: 960px) {
+  .atlas-spread { grid-template-columns: minmax(0, 1fr); }
+  .atlas-plate { border-inline-end: 0; border-bottom: 1px solid var(--atlas-rule); }
+  .atlas-dial { max-width: 29rem; }
+}
+@media (max-width: 640px) {
+  .atlas-heading { gap: .625rem; }
+  .atlas-switch { width: 100%; }
+  .atlas-switch button { flex: 1; padding-inline: .25rem; }
+  .atlas-plate { padding: .75rem .6rem 1rem; gap: .75rem; }
+  .atlas-notes { padding: 1rem; }
+  .atlas-identity { gap: 1rem; }
+  .gua-study, .gua-composer, .phase-notes { gap: 1rem; }
+  .gua-pair > div + div { padding-left: .625rem; }
+  .gua-pair p, .gua-najia { font-size: .8125rem; }
+  .gua-najia b { width: 100%; }
+  .atlas-quote { padding: .875rem; }
+  .atlas-quote blockquote { font-size: 1rem; }
+  .gua-slot { padding: .375rem; }
+  .gua-slots { gap: .5rem; }
+  .gua-slot select { font-size: 1rem; }
+  .atlas-action { padding-inline: .5rem; font-size: .8125rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cosmology *, .cosmology *::before, .cosmology *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* 五行图将两条关系用不同的线型标记，颜色仅作辅助。 */
+.phase-dial { max-width: 29rem; }
+.phase-symbol { width: 1.2rem; border-top: 2px solid var(--accent-jade); }
+.phase-symbol.controls { border-top: 2px dashed var(--accent-cinnabar); }
+.phase-link { transition: stroke-width .2s, opacity .2s; }
+.phase-node:hover .phase-outer { stroke-width: 3; }
+.phase-node:focus-visible .phase-outer { stroke: var(--accent-gold); stroke-width: 5; }
+.phase-relations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  width: min(100%, 30rem);
+}
+.phase-relations button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .25rem;
+  flex-wrap: wrap;
+  padding: .6rem 1rem;
+  min-height: 3rem;
+  font-size: .8125rem;
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+  border-radius: .5rem;
+  border: 1px solid var(--atlas-rule);
+}
+.phase-relations button:hover { border-color: currentColor; }
+.phase-relations b { font-size: 1.125rem; color: var(--accent-jade); }
+.phase-relations [data-verb="克"] b { color: var(--accent-cinnabar); }
+.phase-seal {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  outline: 1px solid currentColor;
+  outline-offset: -5px;
+  font-size: 2.25rem;
+  font-weight: 700;
+  color: var(--bg-surface);
+}
+.phase-data {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid var(--atlas-rule);
+  row-gap: 1rem;
+  padding-block: .9rem;
+}
+.phase-data > div { padding-left: .8rem; border-left: 1px solid var(--border-hairline); }
+.phase-data > div:nth-child(4n+1) { padding-left: 0; border-left: none; }
+.phase-data span { font-size: .8125rem; color: var(--ink-secondary); }
+.phase-data b { display: block; font-size: 1.0625rem; margin-top: .3rem; }
+@media (max-width: 740px) {
+  .phase-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
+  .phase-tabs button { padding-inline: .15rem; font-size: .8125rem; text-wrap: balance; }
+}
+@media (max-width: 540px), (min-width: 961px) and (max-width: 1170px) {
+  .phase-data { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .phase-data > div:nth-child(odd) { padding-left: 0; border-left: none; }
+  .phase-relations button { padding-inline: .5rem; font-size: .75rem; }
+  .phase-relations b { font-size: 1rem; }
+  .phase-seal { width: 3.25rem; height: 3.25rem; font-size: 1.75rem; flex-shrink: 0; }
+  .phase-notes .atlas-identity h2 { font-size: 1.45rem; }
+}

@@ -1,3 +1,4 @@
+import { searchTopics, topicDetails, topicHandbook, type GaimingTopic } from '../engine/gaimingTopics';
 import { readGaimingSource } from '../engine/gaimingSource';
 import {
   isGaimingStorageKey,
@@ -8,7 +9,8 @@ import {
   writeMasteredItem,
   writeNoteItem,
 } from '../engine/gaimingStorage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import './LibraryReader.css';
 import {
   AlertTriangle,
   BookMarked,
@@ -16,6 +18,8 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Copy,
   Download,
@@ -41,7 +45,7 @@ import type {
   GaimingSeriesKey,
 } from '../types/gaiming';
 
-export type GaimingMainTab = 'entries' | 'quickrefs' | 'chapters';
+export type GaimingMainTab = 'topics' | 'entries' | 'quickrefs' | 'chapters';
 export type GaimingQuickRefSubTab =
   | 'xiangshu'
   | 'baxing'
@@ -355,23 +359,51 @@ function analyzeBaxingInput(raw: string) {
   return { cleaned, filtered, pairs, sevenCount, endsWithNine };
 }
 
-export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
-  const { data, error, loading } = useLazyJson<GaimingDataset>('gaiming/knowledge.json');
+type ReadingCard = GaimingEntry | GaimingTopic;
 
-  const [mainTab, setMainTab] = useState<GaimingMainTab>('entries');
-  const [quickSubTab, setQuickSubTab] = useState<GaimingQuickRefSubTab>('xiangshu');
+function downloadMarkdown(name: string, content: string) {
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${name}.md`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
-  // 干货库筛选状态
+function useReaderFilters() {
   const [selectedCategory, setSelectedCategory] = useState<GaimingCategoryKey | 'all'>('all');
-  const [selectedSeries, setSelectedSeries] = useState<GaimingSeriesKey | 'all' | 'reviewed'>('all');
-  const [selectedDifficulty, setSelectedDifficulty] = useState<GaimingDifficulty | 'all'>('all');
   const [specialFilter, setSpecialFilter] = useState<
     'all' | 'bookmarked' | 'unmastered' | 'hasSteps' | 'hasWarnings'
   >('all');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [query, setQuery] = useState('');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  return {
+    selectedCategory, setSelectedCategory, specialFilter, setSpecialFilter,
+    query, setQuery, selectedEntryId, setSelectedEntryId,
+  };
+}
+
+export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
+  const { data, error, loading } = useLazyJson<GaimingDataset>('gaiming/knowledge.json');
+
+  const { data: topics, error: topicsError } = useLazyJson<GaimingTopic[]>('gaiming/topics.json');
+  const [mainTab, setMainTab] = useState<GaimingMainTab>('topics');
+  const [quickSubTab, setQuickSubTab] = useState<GaimingQuickRefSubTab>('xiangshu');
+  const inTopics = mainTab === 'topics';
+  const topicFilters = useReaderFilters();
+  const chapterFilters = useReaderFilters();
+  const {
+    selectedCategory, setSelectedCategory, specialFilter, setSpecialFilter,
+    query, setQuery, selectedEntryId, setSelectedEntryId,
+  } = inTopics ? topicFilters : chapterFilters;
+  const [selectedSeries, setSelectedSeries] = useState<GaimingSeriesKey | 'all' | 'reviewed'>('all');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<GaimingDifficulty | 'all'>('all');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [visibleEntryCount, setVisibleEntryCount] = useState(60);
 
   // 速查工具状态
@@ -420,22 +452,26 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
   // 处理来自全局搜索的跳转请求
   useEffect(() => {
     if (!jumpRequest || jumpRequest.nonce === 0) return;
-    if (jumpRequest.tab) setMainTab(jumpRequest.tab);
+    const tab = jumpRequest.tab ?? (jumpRequest.entryId ? 'entries' : mainTab);
+    const filters = tab === 'topics' ? topicFilters : chapterFilters;
+    setMainTab(tab);
+    setMobileDetailOpen(false);
     if (jumpRequest.subTab) setQuickSubTab(jumpRequest.subTab);
     if (jumpRequest.query !== undefined) {
       if (jumpRequest.tab === 'quickrefs' && jumpRequest.subTab === 'xiangshu') {
         setXiangshuQuery(jumpRequest.query);
         setXiangshuGroup('全部');
       } else {
-        setQuery(jumpRequest.query);
-        setSelectedCategory('all');
+        filters.setQuery(jumpRequest.query);
+        filters.setSelectedCategory('all');
+        filters.setSelectedEntryId(null);
         setSelectedSeries('all');
         setSelectedDifficulty('all');
-        setSpecialFilter('all');
+        filters.setSpecialFilter('all');
       }
     }
     if (jumpRequest.entryId) {
-      setSelectedEntryId(jumpRequest.entryId);
+      filters.setSelectedEntryId(jumpRequest.entryId);
       setMobileDetailOpen(true);
     }
   }, [jumpRequest]);
@@ -448,18 +484,21 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
     return map;
   }, [data]);
 
-  const filteredEntries = useMemo(() => {
+  const filteredEntries = useMemo<ReadingCard[]>(() => {
     if (!data) return [];
-    const q = query.trim().toLowerCase();
+    const included = (entry: ReadingCard) =>
+      (selectedCategory === 'all' || entry.category === selectedCategory) &&
+      (specialFilter !== 'bookmarked' || bookmarks.has(entry.id)) &&
+      (specialFilter !== 'unmastered' || !mastered.has(entry.id));
+    if (inTopics) return searchTopics((topics ?? []).filter(included), query, notes);
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = data.entries.filter((entry) => {
-      if (selectedCategory !== 'all' && entry.category !== selectedCategory) return false;
+      if (!included(entry)) return false;
       if (selectedSeries === 'reviewed' ? !entry.reviewed : selectedSeries !== 'all' && entry.series !== selectedSeries) return false;
       if (selectedDifficulty !== 'all' && entry.difficulty !== selectedDifficulty) return false;
-      if (specialFilter === 'bookmarked' && !bookmarks.has(entry.id)) return false;
-      if (specialFilter === 'unmastered' && mastered.has(entry.id)) return false;
       if (specialFilter === 'hasSteps' && entry.actionSteps.length === 0) return false;
       if (specialFilter === 'hasWarnings' && entry.warnings.length === 0) return false;
-      if (!q) return true;
+      if (!tokens.length) return true;
       const haystack = [
         entry.title,
         entry.chapterLabel,
@@ -473,7 +512,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
       ]
         .join('\n')
         .toLowerCase();
-      return haystack.includes(q);
+      return tokens.every(token => haystack.includes(token));
     });
 
     return [...list].sort((a, b) =>
@@ -483,6 +522,8 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
     );
   }, [
     data,
+    inTopics,
+    topics,
     query,
     selectedCategory,
     selectedSeries,
@@ -494,15 +535,53 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
     notes,
   ]);
 
-  const activeEntry: GaimingEntry | null = useMemo(() => {
-    if (!data) return null;
-    if (selectedEntryId) {
-      // 编辑笔记或筛选变动期间始终锁定已选条目，避免串章写入
-      const exact = data.entries.find((e) => e.id === selectedEntryId);
-      if (exact) return exact;
+  const pool: ReadingCard[] = (inTopics ? topics : data?.entries) ?? [];
+  // 编辑心得时即使关键词不再匹配，也要保留编辑对象。主动换条件时再解除选中。
+  const activeEntry = pool.find(e => e.id === selectedEntryId) ?? filteredEntries[0] ?? null;
+  const changeQuery = (value: string) => {
+    setSelectedEntryId(null);
+    setQuery(value);
+  };
+
+  const clearFilters = () => {
+    changeQuery('');
+    setSelectedCategory('all');
+    setSpecialFilter('all');
+    if (!inTopics) {
+      setSelectedSeries('all');
+      setSelectedDifficulty('all');
     }
-    return filteredEntries[0] ?? null;
-  }, [data, selectedEntryId, filteredEntries]);
+  };
+  const activeIndex = activeEntry ? filteredEntries.indexOf(activeEntry) : -1;
+  const canOpen = mobileDetailOpen && Boolean(activeEntry) && (inTopics || mainTab === 'entries');
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!canOpen || !dialog) return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const close = () => setMobileDetailOpen(false);
+    if (desktop.matches) {
+      close();
+      return;
+    }
+    dialog.showModal();
+    desktop.addEventListener('change', close);
+    window.addEventListener('hashchange', close);
+    return () => {
+      dialog.close();
+      desktop.removeEventListener('change', close);
+      window.removeEventListener('hashchange', close);
+    };
+  }, [canOpen]);
+  useEffect(() => {
+    if (dialogRef.current) dialogRef.current.scrollTop = 0;
+  }, [activeEntry?.id]);
+
+  const moveReading = (offset: number) => {
+    const next = filteredEntries[activeIndex + offset];
+    if (!next) return;
+    setSelectedEntryId(next.id);
+    setVisibleEntryCount(count => Math.max(count, activeIndex + offset + 1));
+  };
 
   const matches = useMemo(() => {
     const q = chapterQuery.trim().toLowerCase();
@@ -523,7 +602,18 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
 
   useEffect(() => {
     setVisibleEntryCount(60);
-  }, [query, selectedCategory, selectedSeries, selectedDifficulty, specialFilter, sortOrder]);
+  }, [mainTab, query, selectedCategory, selectedSeries, selectedDifficulty, specialFilter, sortOrder]);
+
+  useEffect(() => {
+    if (!selectedEntryId || activeIndex < 0) return;
+    setVisibleEntryCount(count => Math.max(count, activeIndex + 1));
+    const list = listRef.current;
+    const item = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!list || !item || list.scrollHeight <= list.clientHeight) return;
+    const bounds = list.getBoundingClientRect();
+    const row = item.getBoundingClientRect();
+    if (row.top < bounds.top || row.bottom > bounds.bottom) list.scrollTop += row.top - bounds.top;
+  }, [selectedEntryId, activeIndex, visibleEntryCount, mainTab]);
 
   useEffect(() => {
     setVisibleChapterCount(90);
@@ -571,6 +661,10 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
   };
 
   const toggleBookmark = (id: string) => {
+    if (specialFilter === 'bookmarked') {
+      setSelectedEntryId(null);
+      setMobileDetailOpen(false);
+    }
     setBookmarks((prev) => {
       const next = new Set(prev);
       const enabled = !next.has(id);
@@ -583,6 +677,10 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
   };
 
   const toggleMastered = (id: string) => {
+    if (specialFilter === 'unmastered') {
+      setSelectedEntryId(null);
+      setMobileDetailOpen(false);
+    }
     setMastered((prev) => {
       const next = new Set(prev);
       const enabled = !next.has(id);
@@ -613,25 +711,28 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
       : null;
 
   const handleCopy = async (key: string, text: string) => {
+    setCopyFailed(false);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1600);
     } catch {
-      // ignore clipboard error
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 3500);
     }
   };
 
   const handleExportNotes = () => {
     if (!data) return;
-    const picked = data.entries.filter(
+    const allCards: ReadingCard[] = [...(topics ?? []), ...data.entries];
+    const picked = allCards.filter(
       (e) => bookmarks.has(e.id) || mastered.has(e.id) || Boolean(notes[e.id]?.trim()),
     );
     const lines: string[] = [
       `# 《改命记实录》个人研习笔记导出`,
       ``,
       `- 导出时间：${new Date().toLocaleString('zh-CN')}`,
-      `- 已掌握：${mastered.size} / ${data.entries.length} 条`,
+      `- 已掌握：${mastered.size} / ${allCards.length} 条`,
       `- 已收藏：${bookmarks.size} 条`,
       ``,
     ];
@@ -643,15 +744,18 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
           bookmarks.has(e.id) ? '已收藏' : null,
           mastered.has(e.id) ? '已掌握' : null,
         ].filter(Boolean);
-        lines.push(`## ${e.chapterLabel} · ${e.title}${statusTags.length ? ` [${statusTags.join(' / ')}]` : ''}`);
+        lines.push(`## ${'points' in e ? '主题' : e.chapterLabel} · ${e.title}${statusTags.length ? ` [${statusTags.join(' / ')}]` : ''}`);
         lines.push(`> ${e.summary}`);
         lines.push('');
-        if (e.keyPoints.length) {
+        if ('points' in e) {
+          for (const detail of topicDetails(e)) lines.push(`- ${detail}`);
+          lines.push('');
+        } else if (e.keyPoints.length) {
           lines.push('**核心要点**');
           for (const kp of e.keyPoints) lines.push(`- ${kp}`);
           lines.push('');
         }
-        if (e.actionSteps.length) {
+        if ('actionSteps' in e && e.actionSteps.length) {
           lines.push('**实操步骤 / 口诀**');
           for (const st of e.actionSteps) lines.push(`- ${st}`);
           lines.push('');
@@ -663,23 +767,17 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
         }
       }
     }
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `改命记实录-个人干货笔记-${new Date().toISOString().slice(0, 10)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadMarkdown(`改命记实录-个人干货笔记-${new Date().toISOString().slice(0, 10)}`, lines.join('\n'));
   };
 
-  if (loading) {
+  if (loading || (!data && !error) || (!topics && !topicsError)) {
     return (
       <div className="wisdom-card flex flex-col items-center justify-center py-24 text-center">
         <div className="font-serif-cn text-xl font-bold">
           正在载入《改命记实录》个人干货知识库...
         </div>
         <p className="mt-2 text-xs" style={{ color: 'var(--ink-muted)' }}>
-          正在读取道/术/篇外/番外结构化知识卡片、五大速查工具与全书章节索引
+          正在读取主题问答、逐章笔记和速查表
         </p>
       </div>
     );
@@ -705,7 +803,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
     (data.meta.reviewedCount / Math.max(1, data.meta.totalChaptersInBook)) * 100,
   );
   const masteredPct = Math.round(
-    (mastered.size / Math.max(1, data.entries.length)) * 100,
+    (mastered.size / Math.max(1, data.entries.length + (topics?.length ?? 0))) * 100,
   );
 
   const selectedBranchInfo =
@@ -724,224 +822,90 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
     );
   });
 
+  const pager = activeIndex >= 0 && (
+    <div className="folio-pager">
+      <button type="button" disabled={activeIndex === 0} onClick={() => moveReading(-1)} aria-label="上一条">
+        <ChevronLeft size={17} />
+      </button>
+      <span role="status">{activeIndex + 1} / {filteredEntries.length}</span>
+      <button type="button" disabled={activeIndex === filteredEntries.length - 1} onClick={() => moveReading(1)} aria-label="下一条">
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  );
+  const copyAlert = copyFailed && <p className="folio-copy-error" role="alert">未能复制，请选中文字后手动复制。</p>;
+
   return (
-    <div className="space-y-5">
-      {/* 模块头部 Hero */}
-      <section
-        className="wisdom-card p-5 sm:p-6"
-        style={{
-          background:
-            'linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%)',
-        }}
-      >
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="seal-tag">
-                <Sparkles className="h-3.5 w-3.5" />
-                《改命记实录》· 道之光
-              </span>
-              <span
-                className="rounded-md px-2.5 py-0.5 text-xs font-medium"
-                style={{
-                  background: 'var(--accent-jade-soft)',
-                  color: 'var(--accent-jade)',
-                }}
-              >
-                章节知识卡与原文检索
-              </span>
-              <span
-                className="rounded-md px-2.5 py-0.5 text-xs font-medium"
-                style={{
-                  background: 'var(--accent-gold-soft)',
-                  color: 'var(--accent-gold)',
-                }}
-              >
-                又名《天眼风水师》
-              </span>
+    <div className="folio-reader gaiming-reader space-y-3 sm:space-y-4">
+      <section className="wisdom-card folio-header">
+        <div className="folio-intro">
+          <div className="folio-identity">
+            <span className="folio-seal" aria-hidden="true" />
+            <div>
+              <h1 className="font-serif-cn">{data.meta.bookTitle}</h1>
+              <p>{data.meta.author} 著。术数为传统说法，健康内容仅作读书记录。</p>
             </div>
-
-            <h1 className="font-serif-cn text-2xl font-bold tracking-wide sm:text-3xl">
-              改命实录 · 个人干货知识库
-            </h1>
-            <p className="text-xs leading-6 sm:text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              {data.meta.scopeNote}
-            </p>
           </div>
-
-          <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[420px]">
-            <MiniStat
-              label="章节卡片"
-              value={`${data.meta.curatedEntryCount} 篇`}
-              sub={`精读 ${data.meta.reviewedCount} 篇`}
-            />
-            <MiniStat
-              label="全书章节索引"
-              value={`${data.meta.totalChaptersInBook} 章`}
-              sub="正文 + 篇外 + 番外"
-            />
-            <MiniStat
-              label="已掌握打卡"
-              value={`${mastered.size} 条`}
-              sub={`进度 ${masteredPct}%`}
-              accent="var(--accent-jade)"
-            />
-            <MiniStat
-              label="个人收藏"
-              value={`${bookmarks.size} 条`}
-              sub="本地自动保存"
-              accent="var(--accent-cinnabar)"
-            />
+          <div className="folio-progress">
+            <span>已掌握 <strong>{mastered.size}</strong> 条（{masteredPct}%）</span>
+            <span>收藏 <strong>{bookmarks.size}</strong> 条</span>
           </div>
-        </div>
-
-        {/* 主视图 3 Tab + 导出笔记按钮 */}
-        <div
-          className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4"
-          style={{ borderTop: '1px solid var(--border-hairline)' }}
-        >
-          <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto">
-            {(
-              [
-                {
-                  id: 'entries',
-                  label: `干货知识库 (${data.entries.length})`,
-                  icon: BookOpen,
-                },
-                {
-                  id: 'quickrefs',
-                  label: '五大硬核速查台',
-                  icon: Wrench,
-                },
-                {
-                  id: 'chapters',
-                  label: `全书目录索引 (${data.chapterIndex.length})`,
-                  icon: ListTree,
-                },
-              ] as const
-            ).map((t) => {
-              const Icon = t.icon;
-              const active = mainTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setMainTab(t.id)}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition"
-                  style={{
-                    background: active ? 'var(--accent-cinnabar)' : 'var(--bg-surface)',
-                    color: active ? '#fff' : 'var(--ink-secondary)',
-                    border: active
-                      ? '1px solid var(--accent-cinnabar)'
-                      : '1px solid var(--border-hairline)',
-                  }}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleExportNotes}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition hover:opacity-90"
-            style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-strong)',
-              color: 'var(--ink-primary)',
-            }}
-            title="导出我收藏、掌握及记录过心得的条目为 Markdown"
-          >
-            <Download className="h-3.5 w-3.5" />
-            导出个人笔记 (.md)
+          <button type="button" className="folio-tool" onClick={handleExportNotes} title="导出我收藏、掌握及记录过心得的条目为 Markdown">
+            <Download size={15} />导出笔记
           </button>
         </div>
+        <nav className="folio-tabs" aria-label="改命记实录阅读方式">
+          {([
+            { id: 'topics', label: '主题问答', icon: Sparkles, count: topics?.length },
+            { id: 'entries', label: '逐章笔记', icon: BookOpen, count: data.entries.length },
+            { id: 'quickrefs', label: '速查工具', icon: Wrench },
+            { id: 'chapters', label: '全书目录', icon: ListTree },
+          ] as const).map(({ id, label, icon: Icon, ...tab }) => (
+            <button key={id} type="button" aria-pressed={mainTab === id}
+              onClick={() => { setMainTab(id); setMobileDetailOpen(false); }}>
+              <Icon size={16} />
+              <span className="font-serif-cn">{label}</span>
+              {'count' in tab && <small>{tab.count}</small>}
+            </button>
+          ))}
+        </nav>
       </section>
+      {!canOpen && copyAlert}
 
       {/* ==================== TAB 1: 干货知识库 ==================== */}
-      {mainTab === 'entries' && (
-        <div className="space-y-4">
-          {/* 8 大主题分类快捷网格 */}
-          <section className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-9">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('all')}
-              className="flex cursor-pointer flex-col justify-between rounded-xl p-3 text-left transition"
-              style={{
-                background:
-                  selectedCategory === 'all' ? 'var(--accent-cinnabar)' : 'var(--bg-surface)',
-                color: selectedCategory === 'all' ? '#fff' : 'var(--ink-primary)',
-                border:
-                  selectedCategory === 'all'
-                    ? '1px solid var(--accent-cinnabar)'
-                    : '1px solid var(--border-hairline)',
-              }}
-            >
-              <span className="text-xs font-bold">全部主题</span>
-              <span
-                className="font-mono-cn mt-1 text-[11px]"
-                style={{
-                  color: selectedCategory === 'all' ? 'rgba(255,255,255,0.85)' : 'var(--ink-muted)',
-                }}
-              >
-                {data.entries.length} 条
-              </span>
-            </button>
-
-            {data.categories.map((cat) => {
-              const active = selectedCategory === cat.key;
-              const palette = ACCENT_MAP[cat.accent];
-              return (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => setSelectedCategory(active ? 'all' : cat.key)}
-                  className="flex cursor-pointer flex-col justify-between rounded-xl p-3 text-left transition hover:opacity-90"
-                  style={{
-                    background: active ? palette.soft : 'var(--bg-surface)',
-                    border: active
-                      ? `1px solid ${palette.color}`
-                      : '1px solid var(--border-hairline)',
-                  }}
-                >
-                  <span
-                    className="truncate text-xs font-bold"
-                    style={{ color: active ? palette.color : 'var(--ink-primary)' }}
-                  >
-                    {cat.shortLabel}
-                  </span>
-                  <span className="font-mono-cn mt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    {cat.entryCount} 条
-                  </span>
+      {topicsError && (
+        <p role="alert" style={{ color: 'var(--accent-cinnabar)' }}>
+          主题问答加载失败，请刷新重试。逐章笔记和速查工具仍可使用，当前导出仅含逐章笔记。
+        </p>
+      )}
+      {(mainTab === 'entries' || (inTopics && topics)) && (
+        <div className="space-y-3">
+          <section className="wisdom-card folio-filters">
+            <div className="folio-categories" role="group" aria-label="按主题筛选">
+              {[{ key: 'all' as const, shortLabel: '全部', entryCount: pool.length }, ...data.categories].map(cat => (
+                <button key={cat.key} type="button" aria-pressed={selectedCategory === cat.key}
+                  onClick={() => { setSelectedEntryId(null); setSelectedCategory(selectedCategory === cat.key ? 'all' : cat.key); }}>
+                  {cat.shortLabel}
+                  <small>{inTopics && cat.key !== 'all' ? topics?.filter(t => t.category === cat.key).length : cat.entryCount}</small>
                 </button>
-              );
-            })}
-          </section>
-
-          {/* 检索与精细筛选条 */}
-          <section className="wisdom-card p-3.5 sm:p-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-              <div
-                className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2"
-                style={{
-                  background: 'var(--bg-elevated)',
-                  border: '1px solid var(--border-hairline)',
-                }}
-              >
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="folio-search">
                 <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-cinnabar)' }} />
                 <input
                   type="text"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜知识点、口诀、象数、八星、功法、章节号或自己的笔记..."
-                  className="w-full bg-transparent text-sm outline-none sm:text-xs"
+                  onChange={(e) => changeQuery(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Escape') changeQuery(''); }}
+                  aria-label={inTopics ? '搜索主题问答' : '搜索逐章笔记'}
+                  placeholder={inTopics ? '搜问答，如「床头 漏风」' : '搜章节、要点或心得'}
+                  className="min-w-0 w-full bg-transparent text-sm outline-none"
                 />
                 {query && (
                   <button
                     type="button"
-                    onClick={() => setQuery('')}
+                    onClick={() => changeQuery('')}
                     className="cursor-pointer rounded p-0.5 hover:opacity-70"
                     aria-label="清空搜索"
                   >
@@ -950,15 +914,29 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              {inTopics && topics && (
+                <button
+                  type="button"
+                  onClick={() => downloadMarkdown('改命记实录-主题知识手册', topicHandbook(topics, data.categories))}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium hover:opacity-80"
+                  style={{ background: 'var(--accent-jade-soft)', color: 'var(--accent-jade)' }}
+                  title={`下载全部 ${topics.length} 个问答，不含个人笔记和原文`}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下载手册
+                </button>
+              )}
+            </div>
+            {!inTopics && <div className="folio-series flex flex-wrap items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ink-muted)' }} />
                 {SERIES_OPTIONS.map((opt) => {
                   const active = selectedSeries === opt.key;
                   return (
                     <button
                       key={opt.key}
+                      aria-pressed={active}
                       type="button"
-                      onClick={() => setSelectedSeries(opt.key)}
+                      onClick={() => { setSelectedEntryId(null); setSelectedSeries(opt.key); }}
                       className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition"
                       style={{
                         background: active ? 'var(--accent-gold-soft)' : 'var(--bg-elevated)',
@@ -972,17 +950,16 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                     </button>
                   );
                 })}
-              </div>
-            </div>
+              </div>}
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="folio-special flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     { k: 'all', label: '全部条目', show: true },
-                    { k: 'hasSteps', label: '含实操步骤/配方', show: filterAvailability.hasSteps },
-                    { k: 'hasWarnings', label: '含禁忌避坑', show: filterAvailability.hasWarnings },
-                    { k: 'bookmarked', label: `我的收藏 (${bookmarks.size})`, show: true },
+                    { k: 'hasSteps', label: '含实操步骤/配方', show: !inTopics && filterAvailability.hasSteps },
+                    { k: 'hasWarnings', label: '含禁忌避坑', show: !inTopics && filterAvailability.hasWarnings },
+                    { k: 'bookmarked', label: `我的收藏 (${pool.filter(e => bookmarks.has(e.id)).length})`, show: true },
                     { k: 'unmastered', label: '未掌握', show: true },
                   ] as const
                 )
@@ -990,8 +967,9 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                   .map((f) => (
                   <button
                     key={f.k}
+                    aria-pressed={specialFilter === f.k}
                     type="button"
-                    onClick={() => setSpecialFilter(f.k)}
+                    onClick={() => { setSelectedEntryId(null); setSpecialFilter(f.k); }}
                     className="cursor-pointer rounded-md px-2 py-1 font-medium transition"
                     style={{
                       background:
@@ -1008,12 +986,13 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                   </button>
                 ))}
 
-                {filterAvailability.difficulties.length > 1 && (
+                {!inTopics && filterAvailability.difficulties.length > 1 && (
                   <select
                     value={selectedDifficulty}
-                    onChange={(e) =>
-                      setSelectedDifficulty(e.target.value as GaimingDifficulty | 'all')
-                    }
+                    onChange={(e) => {
+                      setSelectedEntryId(null);
+                      setSelectedDifficulty(e.target.value as GaimingDifficulty | 'all');
+                    }}
                     className="cursor-pointer rounded-md px-2 py-1 text-[11px] outline-none"
                     style={{
                       background: 'var(--bg-elevated)',
@@ -1033,8 +1012,10 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
               </div>
 
               <div className="flex items-center gap-2" style={{ color: 'var(--ink-muted)' }}>
-                <span>匹配 {filteredEntries.length} 条</span>
-                <button
+                <span role="status">匹配 {filteredEntries.length} 条</span>
+                {(query || selectedCategory !== 'all' || specialFilter !== 'all' || (!inTopics && (selectedSeries !== 'all' || selectedDifficulty !== 'all'))) &&
+                  <button className="underline" type="button" onClick={clearFilters}>重置筛选</button>}
+                {!inTopics && <button
                   type="button"
                   onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
                   className="cursor-pointer rounded-md px-2 py-1 font-medium"
@@ -1044,21 +1025,26 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                   }}
                 >
                   {sortOrder === 'asc' ? '按章节正序 ↑' : '按章节倒序 ↓'}
-                </button>
+                </button>}
               </div>
             </div>
           </section>
 
           {/* 双栏主视图：左列表 + 右研读 */}
-          <div className="grid gap-4 lg:grid-cols-12">
+          <div className="folio-spread grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             {/* 左侧条目列表 */}
-            <div className="space-y-2 lg:col-span-5">
+            <div className={activeEntry ? '' : 'lg:col-span-2'}>
               {filteredEntries.length === 0 ? (
                 <div className="wisdom-card p-10 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-                  当前筛选条件下暂无匹配知识点，试试放宽筛选或更换关键词。
+                  <div className="folio-empty">
+                    <p>{specialFilter === 'bookmarked' ? '当前条件下没有收藏的条目。' : '没有找到符合条件的条目。'}</p>
+                    <button type="button" onClick={clearFilters}>查看全部{inTopics ? '问答' : '笔记'}</button>
+                  </div>
                 </div>
               ) : (
-                <div className="max-h-[72vh] space-y-2 overflow-y-auto pr-0.5 lg:max-h-[78vh]">
+                <div key={[mainTab, query, selectedCategory, specialFilter, selectedSeries, selectedDifficulty, sortOrder].join(':')}
+                  ref={listRef}
+                  className="wisdom-card folio-index lg:max-h-[78vh] lg:overflow-y-auto">
                   {filteredEntries.slice(0, visibleEntryCount).map((entry) => {
                     const selected = activeEntry?.id === entry.id;
                     const cat = categoryMap.get(entry.category);
@@ -1071,16 +1057,10 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                         type="button"
                         onClick={() => {
                           setSelectedEntryId(entry.id);
-                          setMobileDetailOpen(true);
+                          setMobileDetailOpen(window.matchMedia('(max-width: 1023px)').matches);
                         }}
-                        className="w-full cursor-pointer rounded-2xl p-3.5 text-left transition"
-                        style={{
-                          background: selected ? 'var(--bg-elevated)' : 'var(--bg-surface)',
-                          border: selected
-                            ? `1.5px solid ${palette.color}`
-                            : '1px solid var(--border-hairline)',
-                          boxShadow: selected ? 'var(--shadow-card)' : 'none',
-                        }}
+                        aria-current={selected ? 'true' : undefined}
+                        className="folio-index-row"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1088,9 +1068,9 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                               className="font-mono-cn rounded px-1.5 py-0.5 text-[10px] font-semibold"
                               style={{ background: palette.soft, color: palette.color }}
                             >
-                              {entry.chapterLabel}
+                              {'points' in entry ? cat?.shortLabel : entry.chapterLabel}
                             </span>
-                            <span
+                            {'seriesLabel' in entry && <span
                               className="rounded px-1.5 py-0.5 text-[10px]"
                               style={{
                                 background: 'var(--bg-subtle)',
@@ -1098,8 +1078,8 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                               }}
                             >
                               {entry.seriesLabel.split(' · ')[0]}
-                            </span>
-                            {entry.actionSteps.length > 0 && (
+                            </span>}
+                            {'actionSteps' in entry && entry.actionSteps.length > 0 && (
                               <span
                                 className="rounded px-1.5 py-0.5 text-[10px]"
                                 style={{
@@ -1136,20 +1116,6 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                         >
                           {entry.summary}
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {entry.tags.slice(0, 4).map((t) => (
-                            <span
-                              key={t}
-                              className="rounded px-1.5 py-0.5 text-[10px]"
-                              style={{
-                                background: 'var(--bg-page)',
-                                color: 'var(--ink-muted)',
-                              }}
-                            >
-                              #{t}
-                            </span>
-                          ))}
-                        </div>
                       </button>
                     );
                   })}
@@ -1182,10 +1148,12 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
             </div>
 
             {/* 右侧粘性详情面板（桌面常驻；手机端以全屏弹层展示） */}
-            <div className="hidden lg:col-span-7 lg:block">
+            <div className="hidden lg:block">
               {activeEntry ? (
                 <div className="sticky top-20">
+                  <div className="folio-reading-bar"><span>{inTopics ? '主题问答' : '逐章笔记'}</span>{pager}</div>
                   <EntryDetailCard
+                    key={activeEntry.id}
                     entry={activeEntry}
                     categoryLabel={categoryMap.get(activeEntry.category)?.label ?? activeEntry.category}
                     isBookmarked={bookmarks.has(activeEntry.id)}
@@ -1198,7 +1166,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                     storageError={storageError}
                     onExportNotes={handleExportNotes}
                     onCopy={handleCopy}
-                    onTagClick={(tag) => setQuery(tag)}
+                    onTagClick={changeQuery}
                   />
                 </div>
               ) : null}
@@ -1206,20 +1174,21 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
           </div>
 
           {/* 手机端详情抽屉 */}
-          {mobileDetailOpen && activeEntry && (
-            <div
-              className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-xs lg:hidden"
-              onClick={() => setMobileDetailOpen(false)}
+          {canOpen && activeEntry && (
+            <dialog
+              ref={dialogRef}
+              className="folio-dialog"
+              aria-label={activeEntry.title}
+              onCancel={() => setMobileDetailOpen(false)}
+              onClick={event => { if (event.target === event.currentTarget) setMobileDetailOpen(false); }}
+              onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') setMobileDetailOpen(false); }}
             >
-              <div
-                className="max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl p-3"
-                style={{ background: 'var(--bg-page)' }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="mb-2 flex items-center justify-between px-1">
+              <div>
+                <div className="sticky top-0 z-10 flex items-center justify-between px-1 py-2" style={{ background: 'var(--bg-page)' }}>
                   <span className="text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
-                    章节卡片
+                    {inTopics ? '主题问答' : '逐章笔记'}
                   </span>
+                  {pager}
                   <button
                     type="button"
                     onClick={() => setMobileDetailOpen(false)}
@@ -1230,7 +1199,9 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                     <X className="h-4 w-4" />
                   </button>
                 </div>
+                {copyAlert}
                 <EntryDetailCard
+                  key={activeEntry.id}
                   entry={activeEntry}
                   categoryLabel={categoryMap.get(activeEntry.category)?.label ?? activeEntry.category}
                   isBookmarked={bookmarks.has(activeEntry.id)}
@@ -1244,12 +1215,12 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                   onExportNotes={handleExportNotes}
                   onCopy={handleCopy}
                   onTagClick={(tag) => {
-                    setQuery(tag);
+                    changeQuery(tag);
                     setMobileDetailOpen(false);
                   }}
                 />
               </div>
-            </div>
+            </dialog>
           )}
         </div>
       )}
@@ -1278,7 +1249,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                   className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition"
                   style={{
                     background: active ? 'var(--accent-jade)' : 'var(--bg-surface)',
-                    color: active ? '#fff' : 'var(--ink-secondary)',
+                    color: active ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                     border: active
                       ? '1px solid var(--accent-jade)'
                       : '1px solid var(--border-hairline)',
@@ -1353,7 +1324,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                       style={{
                         background:
                           xiangshuGroup === g ? 'var(--accent-cinnabar)' : 'var(--bg-elevated)',
-                        color: xiangshuGroup === g ? '#fff' : 'var(--ink-secondary)',
+                        color: xiangshuGroup === g ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                       }}
                     >
                       {g}
@@ -1489,7 +1460,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                               <span className="text-[10px] opacity-80">({p.element})</span>
                               {isTail && (
                                 <span
-                                  className="rounded px-1 text-[10px] text-white"
+                                  className="rounded px-1 text-[10px] text-[var(--ink-on-accent)]"
                                   style={{ background: 'var(--accent-gold)' }}
                                 >
                                   尾号最强
@@ -1651,7 +1622,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
 
           {/* 2.4 五行穿衣法 & 九宫方位速记 */}
           {quickSubTab === 'wuxing' && (
-            <div className="grid gap-4 lg:grid-cols-12">
+            <div className="folio-spread grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               {/* 左：交互式 12 地支穿衣助手 */}
               <section className="wisdom-card p-5 lg:col-span-7">
                 <h2 className="font-serif-cn text-lg font-bold">
@@ -1676,7 +1647,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                           className="cursor-pointer rounded-xl px-2 py-2 text-center transition"
                           style={{
                             background: active ? 'var(--accent-cinnabar)' : 'var(--bg-elevated)',
-                            color: active ? '#fff' : 'var(--ink-primary)',
+                            color: active ? 'var(--ink-on-accent)' : 'var(--ink-primary)',
                             border: active
                               ? '1px solid var(--accent-cinnabar)'
                               : '1px solid var(--border-hairline)',
@@ -1885,10 +1856,11 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
               <Search className="h-3.5 w-3.5" style={{ color: 'var(--ink-muted)' }} />
               <input
                 type="text"
+                aria-label="搜索目录与本地原文"
                 value={chapterQuery}
                 onChange={(e) => setChapterQuery(e.target.value)}
                 placeholder={source.length ? '搜章节、标签或正文' : '搜章节号、标题或标签'}
-                className="w-48 bg-transparent text-xs outline-none"
+                className="min-w-0 flex-1 bg-transparent text-base outline-none"
               />
             </div>
           </div>
@@ -1957,7 +1929,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                   style={{
                     background:
                       chapterGroupFilter === g ? 'var(--accent-cinnabar)' : 'var(--bg-elevated)',
-                    color: chapterGroupFilter === g ? '#fff' : 'var(--ink-secondary)',
+                    color: chapterGroupFilter === g ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                   }}
                 >
                   {g}
@@ -1995,7 +1967,11 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
             )}
           </div>
 
-          <div className="mt-4 max-h-[65vh] overflow-y-auto">
+          <div className="mt-4 lg:max-h-[65vh] lg:overflow-y-auto" key={[chapterQuery, chapterGroupFilter, chapterKind].join(':')}>
+            {!filteredChapters.length && <div className="folio-empty">
+              <p>没有符合条件的章节。</p>
+              <button type="button" onClick={() => { setChapterQuery(''); setChapterKind('all'); setChapterGroupFilter('全部'); }}>查看全部章节</button>
+            </div>}
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {filteredChapters.slice(0, visibleChapterCount).map((ch) => (
                 <div
@@ -2047,7 +2023,7 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
                         setMainTab('entries');
                         setMobileDetailOpen(true);
                       }}
-                      className="shrink-0 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-white transition hover:opacity-90"
+                      className="shrink-0 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--ink-on-accent)] transition hover:opacity-90"
                       style={{ background: 'var(--accent-jade)' }}
                     >
                       查看卡片 →
@@ -2094,41 +2070,6 @@ export function GaimingVaultModule({ jumpRequest }: GaimingVaultModuleProps) {
   );
 }
 
-function MiniStat({
-  label,
-  value,
-  sub,
-  accent,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  accent?: string;
-}) {
-  return (
-    <div
-      className="rounded-xl p-3"
-      style={{
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border-hairline)',
-      }}
-    >
-      <div className="text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-        {label}
-      </div>
-      <div
-        className="font-serif-cn mt-0.5 text-base font-bold"
-        style={{ color: accent ?? 'var(--ink-primary)' }}
-      >
-        {value}
-      </div>
-      <div className="text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-        {sub}
-      </div>
-    </div>
-  );
-}
-
 function RuleBox({
   title,
   items,
@@ -2158,137 +2099,13 @@ function RuleBox({
   );
 }
 
-function EntryDetailCard({
-  entry,
-  categoryLabel,
-  isBookmarked,
-  isMastered,
-  noteValue,
-  copiedKey,
-  onToggleBookmark,
-  onToggleMastered,
-  onChangeNote,
-  storageError,
-  onExportNotes,
-  onCopy,
-  onTagClick,
-}: {
+function ChapterNotes({ entry, onCopy, copiedKey }: {
   entry: GaimingEntry;
-  categoryLabel: string;
-  isBookmarked: boolean;
-  isMastered: boolean;
-  noteValue: string;
-  copiedKey: string | null;
-  onToggleBookmark: () => void;
-  onToggleMastered: () => void;
-  onChangeNote: (entryId: string, val: string) => void;
-  storageError: string | null;
-  onExportNotes: () => void;
   onCopy: (key: string, text: string) => void;
-  onTagClick: (tag: string) => void;
+  copiedKey: string | null;
 }) {
-  const copyPayload = [
-    `${entry.chapterLabel} ${entry.title}`,
-    `主旨：${entry.summary}`,
-    ...entry.keyPoints.map((k, i) => `${i + 1}. ${k}`),
-    ...(entry.actionSteps.length ? ['实操：', ...entry.actionSteps] : []),
-  ].join('\n');
-
   return (
-    <article className="wisdom-card max-h-[78vh] space-y-4 overflow-y-auto p-5">
-      {/* 头部标题与操作 */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="seal-tag">{entry.chapterLabel}</span>
-            <span
-              className="rounded-md px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                background: 'var(--accent-gold-soft)',
-                color: 'var(--accent-gold)',
-              }}
-            >
-              {categoryLabel}
-            </span>
-            <span
-              className="rounded-md px-2 py-0.5 text-[11px]"
-              style={{
-                background: 'var(--bg-elevated)',
-                color: 'var(--ink-secondary)',
-              }}
-            >
-              {entry.seriesLabel} · {entry.difficulty}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleBookmark}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
-              style={{
-                background: isBookmarked ? 'var(--accent-cinnabar-soft)' : 'var(--bg-elevated)',
-                color: isBookmarked ? 'var(--accent-cinnabar)' : 'var(--ink-secondary)',
-                border: isBookmarked
-                  ? '1px solid var(--accent-cinnabar)'
-                  : '1px solid var(--border-hairline)',
-              }}
-            >
-              <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
-              {isBookmarked ? '已收藏' : '收藏'}
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleMastered}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
-              style={{
-                background: isMastered ? 'var(--accent-jade-soft)' : 'var(--bg-elevated)',
-                color: isMastered ? 'var(--accent-jade)' : 'var(--ink-secondary)',
-                border: isMastered
-                  ? '1px solid var(--accent-jade)'
-                  : '1px solid var(--border-hairline)',
-              }}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {isMastered ? '已掌握' : '打卡'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onCopy(entry.id, copyPayload)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-xs"
-              style={{
-                background: 'var(--bg-elevated)',
-                color: 'var(--ink-secondary)',
-              }}
-              title="复制本条结构化干货"
-            >
-              {copiedKey === entry.id ? (
-                <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-jade)' }} />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        <h2 className="font-serif-cn text-xl font-bold leading-snug">{entry.title}</h2>
-
-        {/* 核心主旨 */}
-        <div
-          className="rounded-xl p-3.5 text-sm leading-7"
-          style={{
-            background: 'var(--bg-elevated)',
-            borderLeft: '3px solid var(--accent-gold)',
-            color: 'var(--ink-primary)',
-          }}
-        >
-          {entry.summary}
-        </div>
-      </div>
-
-      {/* 结构化干货要点 */}
+    <>
       <section className="space-y-2">
         <h3 className="text-xs font-bold tracking-wider" style={{ color: 'var(--ink-muted)' }}>
           {entry.reviewed ? '精读要点与出处' : entry.series === 'story' ? '自动摘录 · 请结合上下文阅读' : '阅读要点'}（{entry.keyPoints.length} 条）
@@ -2398,6 +2215,168 @@ function EntryDetailCard({
           </div>
         </section>
       )}
+    </>
+  );
+}
+
+function EntryDetailCard({
+  entry,
+  categoryLabel,
+  isBookmarked,
+  isMastered,
+  noteValue,
+  copiedKey,
+  onToggleBookmark,
+  onToggleMastered,
+  onChangeNote,
+  storageError,
+  onExportNotes,
+  onCopy,
+  onTagClick,
+}: {
+  entry: ReadingCard;
+  categoryLabel: string;
+  isBookmarked: boolean;
+  isMastered: boolean;
+  noteValue: string;
+  copiedKey: string | null;
+  onToggleBookmark: () => void;
+  onToggleMastered: () => void;
+  onChangeNote: (entryId: string, val: string) => void;
+  storageError: string | null;
+  onExportNotes: () => void;
+  onCopy: (key: string, text: string) => void;
+  onTagClick: (tag: string) => void;
+}) {
+  const copyPayload = 'points' in entry
+    ? [entry.title, entry.summary, ...topicDetails(entry)].join('\n')
+    : [
+        `${entry.chapterLabel} ${entry.title}`,
+        `主旨：${entry.summary}`,
+        ...entry.keyPoints.map((k, i) => `${i + 1}. ${k}`),
+        ...(entry.actionSteps.length ? ['实操：', ...entry.actionSteps] : []),
+      ].join('\n');
+
+  return (
+    <article className="wisdom-card folio-note space-y-4 p-4 sm:p-5 lg:overflow-y-auto">
+      {/* 头部标题与操作 */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {'chapterLabel' in entry && <span className="seal-tag">{entry.chapterLabel}</span>}
+            <span
+              className="rounded-md px-2 py-0.5 text-[11px] font-medium"
+              style={{
+                background: 'var(--accent-gold-soft)',
+                color: 'var(--accent-gold)',
+              }}
+            >
+              {categoryLabel}
+            </span>
+            {'seriesLabel' in entry && <span
+              className="rounded-md px-2 py-0.5 text-[11px]"
+              style={{
+                background: 'var(--bg-elevated)',
+                color: 'var(--ink-secondary)',
+              }}
+            >
+              {entry.seriesLabel} · {entry.difficulty}
+            </span>}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={isBookmarked}
+              onClick={onToggleBookmark}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
+              style={{
+                background: isBookmarked ? 'var(--accent-cinnabar-soft)' : 'var(--bg-elevated)',
+                color: isBookmarked ? 'var(--accent-cinnabar)' : 'var(--ink-secondary)',
+                border: isBookmarked
+                  ? '1px solid var(--accent-cinnabar)'
+                  : '1px solid var(--border-hairline)',
+              }}
+            >
+              <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
+              {isBookmarked ? '已收藏' : '收藏'}
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={isMastered}
+              onClick={onToggleMastered}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
+              style={{
+                background: isMastered ? 'var(--accent-jade-soft)' : 'var(--bg-elevated)',
+                color: isMastered ? 'var(--accent-jade)' : 'var(--ink-secondary)',
+                border: isMastered
+                  ? '1px solid var(--accent-jade)'
+                  : '1px solid var(--border-hairline)',
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {isMastered ? '已掌握' : '打卡'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onCopy(entry.id, copyPayload)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-xs"
+              style={{
+                background: 'var(--bg-elevated)',
+                color: 'var(--ink-secondary)',
+              }}
+              aria-label={copiedKey === entry.id ? '已复制' : '复制本条内容'}
+              title="复制本条内容"
+            >
+              {copiedKey === entry.id ? (
+                <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-jade)' }} />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <h2 className="font-serif-cn text-xl font-bold leading-snug">{entry.title}</h2>
+
+        {/* 核心主旨 */}
+        <div
+          className="rounded-xl p-3.5 text-sm leading-7"
+          style={{
+            background: 'var(--bg-elevated)',
+            borderLeft: '3px solid var(--accent-gold)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          {entry.summary}
+        </div>
+      </div>
+
+      {'points' in entry ? (
+        <div className="space-y-4 text-sm leading-7">
+          <dl className="space-y-3">
+            {entry.points.map(([heading, explanation]) => (
+              <div key={heading} className="grid gap-0.5 sm:grid-cols-[7em_1fr] sm:gap-3">
+                <dt className="font-semibold" style={{ color: 'var(--accent-cinnabar)' }}>{heading}</dt>
+                <dd>{explanation}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="rounded-xl px-4 py-3" style={{ background: 'var(--accent-jade-soft)' }}>
+            <h3 className="font-semibold" style={{ color: 'var(--accent-jade)' }}>举例</h3>
+            <p>{entry.example}</p>
+          </div>
+          {entry.limit && (
+            <p className="text-xs leading-6" style={{ color: 'var(--ink-secondary)' }}>
+              <strong>注意　</strong>{entry.limit}
+            </p>
+          )}
+        </div>
+      ) : (
+        <ChapterNotes entry={entry} onCopy={onCopy} copiedKey={copiedKey} />
+      )}
 
       {/* 标签 */}
       <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -2416,9 +2395,11 @@ function EntryDetailCard({
             #{tag}
           </button>
         ))}
-        <span className="ml-auto font-mono-cn text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-          原章约 {entry.wordCount.toLocaleString()} 字
-        </span>
+        {'wordCount' in entry && (
+          <span className="ml-auto font-mono-cn text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+            原章约 {entry.wordCount.toLocaleString()} 字
+          </span>
+        )}
       </div>
 
       {/* 个人实操笔记（本地持久化） */}
@@ -2434,6 +2415,7 @@ function EntryDetailCard({
           我的实操验证与感悟（{storageError ? '当前未保存到本机' : '自动保存到本机浏览器'}）
         </label>
         <textarea
+          aria-label="我的实操验证与感悟"
           value={noteValue}
           onChange={(e) => onChangeNote(entry.id, e.target.value)}
           rows={3}

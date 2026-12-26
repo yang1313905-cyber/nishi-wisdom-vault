@@ -1,4 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#db2777"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">八</text>
+  <circle cx="32" cy="32" r="31" fill="#153e3c"/>
+  <circle cx="32" cy="32" r="28.5" fill="none" stroke="#d3b77d"/>
+  <g transform="rotate(29 32 32)">
+    <path fill="#faf7eb" d="M32 7a25 25 0 0 1 0 50a12.5 12.5 0 0 0 0-25a12.5 12.5 0 0 1 0-25"/>
+    <circle cx="32" cy="19.5" r="4.3" fill="#153e3c"/>
+    <circle cx="32" cy="44.5" r="4.3" fill="#faf7eb"/>
+  </g>
 </svg>

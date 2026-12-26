@@ -1,0 +1,302 @@
+/* 书眉、签条和正文 */
+.folio-reader {
+  --folio-green: #153f3e;
+  --folio-paper: #fbf6e9;
+  --folio-line: color-mix(in srgb, var(--accent-gold) 36%, transparent);
+  --folio-text: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.folio-reader[data-large="true"] { --folio-text: 1.19rem; }
+.folio-reader :is(.flex, .grid) > * { min-width: 0; }
+.folio-reader :is(input, textarea, select) { accent-color: var(--accent-jade); }
+.folio-reader button { cursor: pointer; }
+.folio-reader :is(button, input, select, summary, textarea):focus-visible,
+.folio-reader label:focus-within:has(input[type=file]) {
+  outline: 2px solid var(--accent-jade);
+  outline-offset: 2px;
+}
+.folio-reader .folio-header {
+  padding: clamp(14px, 1.7vw, 26px);
+  border-top: 3px solid var(--accent-jade);
+  background: linear-gradient(110deg, transparent 60%, var(--accent-gold-soft)), var(--bg-surface);
+}
+.folio-intro, .folio-identity, .folio-tool, .folio-search,
+.folio-tabs button, .folio-tabs button > span {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.folio-intro { justify-content: space-between; gap: 1rem; }
+.folio-identity { gap: clamp(.7rem, 1.5vw, 1.25rem); }
+.folio-identity h1 {
+  font-size: clamp(1.45rem, 2.25vw, 2rem);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .07em;
+}
+.folio-identity p { color: var(--ink-secondary); font-size: .84rem; line-height: 1.7; margin-top: .25rem; }
+.folio-seal {
+  flex: none;
+  width: 3.4rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 25%, var(--folio-paper) 6%, var(--folio-green) 7% 24.4%, transparent 25%),
+    radial-gradient(circle at 50% 75%, var(--folio-green) 6%, var(--folio-paper) 7% 24.4%, transparent 25%),
+    linear-gradient(to right, var(--folio-green) 50%, var(--folio-paper) 50%);
+  border: 1px solid var(--accent-gold);
+  outline: 1px solid var(--folio-line);
+  outline-offset: 4px;
+  transform: rotate(-28deg);
+  margin-inline: .3rem;
+}
+.folio-tool, .folio-more, .folio-empty button {
+  flex: none;
+  justify-content: center;
+  min-height: 40px;
+  padding: .3rem .85rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: 8px;
+  color: var(--accent-jade);
+  font-size: .84rem;
+  font-weight: 600;
+}
+.folio-tool[aria-pressed=true], .folio-reader .folio-tool:hover, .folio-empty button:hover,
+.folio-more:hover { background: var(--accent-jade-soft); border-color: var(--accent-jade); }
+.folio-empty { padding: 2rem 1rem; text-align: center; color: var(--ink-secondary); }
+.folio-empty button { margin-top: .85rem; }
+.folio-more { width: 100%; }
+.folio-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin-top: 1.1rem;
+  gap: .35rem;
+  border-top: 1px solid var(--folio-line);
+  padding-top: .85rem;
+}
+.folio-tabs button {
+  justify-content: center;
+  font-weight: 600;
+  padding: .55rem .25rem;
+  border-radius: 6px;
+  color: var(--ink-secondary);
+  font-size: .94rem;
+  min-height: 42px;
+  transition: background-color .16s;
+}
+.folio-tabs button:hover { background: var(--accent-jade-soft); }
+.folio-tabs button[aria-pressed=true] {
+  color: var(--folio-paper);
+  background: var(--folio-green);
+  box-shadow: inset 0 -3px #c59950;
+}
+.renji-books { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.renji-books button { flex-direction: column; gap: .15rem; }
+.renji-books small { font-weight: 400; font-size: .73rem; }
+.folio-reader .folio-search {
+  flex: 1;
+  gap: .65rem;
+  min-width: 0;
+  padding: 0 .9rem;
+  border-radius: 9px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-jade);
+}
+.renji-reader .folio-search { margin-top: 1rem; }
+.folio-reader .folio-search:focus-within {
+  box-shadow: 0 0 0 3px var(--accent-jade-soft);
+  border-color: var(--accent-jade);
+}
+.folio-reader .folio-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  color: var(--ink-primary);
+  font-size: 1rem;
+  background: transparent;
+  outline: 0;
+}
+.folio-reader .folio-search button { display: grid; place-items: center; min-height: 40px; min-width: 32px; }
+.folio-reader mark {
+  color: var(--ink-primary);
+  background: color-mix(in srgb, var(--accent-gold) 32%, transparent);
+  border-bottom: 1px solid var(--accent-gold);
+}
+.renji-reader .wisdom-card :is(p, .folio-commentary p):not(.text-xs) {
+  font-size: var(--folio-text);
+  line-height: 2;
+  letter-spacing: .02em;
+}
+.renji-reader .wisdom-card .folio-identity p { font-size: .84rem; line-height: 1.7; }
+.renji-reader .folio-clause h3 {
+  font-size: calc(var(--folio-text) + .18rem);
+  line-height: 1.9;
+  margin-block: .9rem;
+}
+.renji-reader .folio-clause { padding: clamp(1rem, 2.1vw, 2rem); border-left: 3px solid var(--folio-line); }
+.folio-commentary summary {
+  cursor: pointer;
+  color: var(--accent-jade);
+  font-size: .88rem;
+  font-weight: 600;
+  border-top: 1px solid var(--border-hairline);
+  padding-block: .7rem .1rem;
+}
+.folio-commentary p { color: var(--ink-secondary); margin: .75rem 0 0; }
+.renji-reader [data-located=true] { outline: 2px solid var(--accent-gold); outline-offset: 3px; }
+.renji-reader :is([data-located], .folio-chapter, aside) { scroll-margin-top: 6rem; }
+.renji-reader .wisdom-card button[aria-pressed]:not(.folio-tool, .folio-tabs button) { min-height: 2.25rem; }
+.renji-reader .wisdom-card button[aria-pressed=true]:not(.folio-tool, .folio-tabs button) {
+  background: var(--folio-green) !important;
+  color: var(--folio-paper) !important;
+}
+.renji-reader button[aria-current=location] { box-shadow: inset 3px 0 var(--accent-gold); }
+.renji-reader .folio-chapter p { max-width: 48em; }
+.renji-reader .grid:has(> aside) { align-items: start; }
+.renji-reader aside.wisdom-card { position: sticky; top: 6rem; max-height: calc(100dvh - 8rem); overflow-y: auto; }
+.renji-reader aside button { font-size: .89rem; line-height: 1.7; }
+.renji-reader .grid > .wisdom-card { min-width: 0; }
+.renji-reader .seal-tag { text-align: left; }
+.renji-reader .wisdom-card > div:has(> .seal-tag) { flex-wrap: wrap; }
+
+@media (max-width: 1023px) {
+  .renji-books { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .renji-books small { display: none; }
+  .folio-tabs button { font-size: .9rem; }
+}
+@media (max-width: 680px) {
+  .folio-intro { align-items: start; position: relative; gap: .25rem; }
+  .folio-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem; width: 100%; }
+  .folio-identity > div { display: contents; }
+  .folio-identity h1 { font-size: 1.23rem; padding-right: 5rem; letter-spacing: .03em; }
+  .folio-identity p { grid-column: 1/-1; margin-top: 0; font-size: .79rem; }
+  .folio-seal { width: 1.9rem; outline-offset: 2px; }
+  .folio-intro > .folio-tool { position: absolute; right: 0; top: -.2rem; padding: .25rem .45rem; min-height: 36px; font-size: .75rem; gap: .25rem; }
+  .folio-intro > .folio-tool > span { display: none; }
+  .folio-tabs { gap: .25rem; margin-top: .7rem; padding-top: .65rem; }
+  .folio-tabs button { padding: .38rem .05rem; font-size: clamp(.75rem, 3.5vw, .88rem); }
+  .folio-tabs svg { display: none; }
+  .renji-reader .folio-search { margin-top: .6rem; }
+  .renji-reader .wisdom-card { padding: .9rem; }
+  .renji-reader .wisdom-card :is(.flex:has(> .seal-tag), .flex:has(> h2)) { flex-wrap: wrap; }
+  .renji-reader .wisdom-card > .flex:has(> h2) > .flex { flex-wrap: wrap; }
+}
+@media (max-width: 374px) {
+  .renji-books { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .folio-identity h1 { font-size: 1.05rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-tabs button { transition: none; }
+}
+
+/* 改命记实录 */
+.folio-progress { margin-left: auto; display: flex; gap: 1.5rem; color: var(--ink-secondary); font-size: .82rem; }
+.folio-progress strong { color: var(--accent-jade); font-size: 1rem; }
+.folio-filters { display: grid; gap: .75rem; padding: 1rem; }
+.folio-categories { display: grid; gap: .4rem; grid-template-columns: repeat(9, minmax(0,1fr)); }
+.folio-categories button {
+  display: flex;
+  gap: .4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  font-size: .93rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  border-radius: 6px;
+}
+.folio-categories small, .gaiming-reader .folio-tabs small { font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 400; }
+.folio-categories button:hover { background: var(--bg-elevated); }
+.folio-categories [aria-pressed=true] { color: var(--accent-cinnabar); background: var(--accent-cinnabar-soft); }
+.folio-special button, .folio-series button { font-size: .8rem; min-height: 33px; }
+.folio-index { overflow: clip; }
+.folio-index .folio-index-row {
+  display: block;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.folio-index-row:focus-visible { outline-offset: -3px !important; }
+.folio-index-row:hover { background: var(--bg-page); }
+.folio-index-row[aria-current] {
+  background: var(--accent-jade-soft);
+  box-shadow: inset 3px 0 var(--accent-jade);
+}
+.folio-index-row .font-serif-cn { font-size: 1.06rem; line-height: 1.6; margin-top: .25rem; }
+.folio-index-row p { font-size: .85rem; line-height: 1.7; }
+.folio-index-row span { font-size: .72rem; }
+.folio-reading-bar, .folio-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  color: var(--ink-secondary);
+  font-size: .81rem;
+  font-variant-numeric: tabular-nums;
+}
+.folio-reading-bar { padding: 0 .4rem .45rem; color: var(--accent-jade); font-weight: 600; }
+.folio-pager button {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 50%;
+  background: var(--bg-surface);
+}
+.folio-pager button:disabled { opacity: .45; cursor: default; }
+.folio-pager button:enabled:hover { color: var(--accent-jade); border-color: currentColor; }
+.folio-reader .folio-note { padding: clamp(1rem, 2vw, 2rem); border-top: 2px solid var(--folio-line); }
+.folio-note h2 { font-size: clamp(1.3rem, 2vw, 1.65rem); line-height: 1.55; margin-top: .65rem; }
+.folio-note :is(dl, ol li, ul li, p, blockquote, h2 + div, textarea) {
+  font-size: .97rem;
+  line-height: 1.95;
+}
+.folio-note dl > div + div { padding-top: .65rem; border-top: 1px solid var(--border-hairline); }
+.folio-note dl dt { color: var(--accent-jade); }
+.folio-note button { min-height: 34px; font-size: .78rem; }
+.folio-note section > h3 { font-size: .86rem; }
+.folio-dialog {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto 0 0;
+  border: none;
+  border-radius: 20px 20px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink-primary);
+  background: var(--bg-page);
+}
+.folio-dialog > div { padding: 0 .65rem max(1rem, env(safe-area-inset-bottom)); }
+.folio-dialog::backdrop { background: rgb(6 22 22 / .56); backdrop-filter: blur(3px); }
+html:has(.folio-dialog[open]) { overflow-y: hidden; }
+.folio-copy-error { position: fixed; bottom: 6rem; left: 50%; transform: translateX(-50%); z-index: 60; color: var(--folio-paper); background: var(--folio-green); padding: .75rem; border-radius: 6px; }
+@media (min-width: 1024px) {
+  .folio-reader .folio-index { overflow-y: auto; }
+  .folio-reader .folio-note { max-height: calc(78vh - 45px); }
+}
+@media (max-width: 1023px) {
+  .folio-progress { display: none; }
+  .folio-categories { grid-template-columns: repeat(5, minmax(0,1fr)); }
+  .folio-index-row[aria-current] { box-shadow: none; background: transparent; }
+  .folio-note textarea { font-size: 1rem; }
+}
+@media (max-width: 680px) {
+  .gaiming-reader .folio-tabs small { display: none; }
+  .folio-categories { grid-template-columns: repeat(3, minmax(0,1fr)); gap: .15rem; }
+  .folio-categories button { min-height: 33px; font-size: .87rem; }
+  .folio-filters { padding: .65rem; gap: .5rem; }
+  .folio-special button, .folio-series button { font-size: .76rem; }
+  .folio-index .folio-index-row { padding: .9rem; }
+  .folio-note dl dt { font-size: 1.02rem; }
+  .folio-note button { min-height: 38px; }
+  .folio-dialog button[aria-label="关闭详情"] { width: 40px; height: 40px; }
+}

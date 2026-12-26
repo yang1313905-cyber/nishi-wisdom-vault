@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpenCheck,
   Coins,
@@ -12,12 +12,11 @@ import {
   castThreeCoins,
   computeNajiaPan,
   resolveLiuyaoReading,
-  type CoinFace,
   type FourSymbol,
 } from '../engine/ichingEngine';
 import type { BaguaItem, Hexagram64, TianjiDataset } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
-import { HexagramManualCard } from './HexagramManualCard';
+import { HexagramManualCard, TaijiDial } from './HexagramManualCard';
 import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { SourceBadge } from './SourceBadge';
 
@@ -89,11 +88,12 @@ export function LiuyaoWorkbench({
     return DEFAULT_YAOS;
   });
   const [inputMode, setInputMode] = useState<'manual' | 'coins' | 'catalog'>('manual');
-  const [showGuide, setShowGuide] = useState(true);
-  const [coinHistory, setCoinHistory] = useState<
-    Array<{ coins: [CoinFace, CoinFace, CoinFace]; value: FourSymbol } | null>
-  >([null, null, null, null, null, null]);
-  const [nextCoinSlot, setNextCoinSlot] = useState(0);
+  const [showGuide, setShowGuide] = useState(false);
+  const manualRef = useRef<HTMLDivElement>(null);
+  // 未完成的摇钱记录独立保存，六次齐全后才替换当前排盘。
+  const [coinHistory, setCoinHistory] = useState<ReturnType<typeof castThreeCoins>[]>([]);
+  const nextCoinSlot = coinHistory.length;
+  const pendingCast = inputMode === 'coins' && nextCoinSlot < 6;
   const [catalogSearch, setCatalogSearch] = useState('');
   const [inspectTarget, setInspectTarget] = useState<'primary' | 'mutual' | 'changed'>(
     'primary',
@@ -104,9 +104,9 @@ export function LiuyaoWorkbench({
     const target = hexByNum.get(jumpRequest.hexNumber);
     if (!target) return;
     setYaos(linesToStaticFourSymbols(target.lines));
-    setCoinHistory([null, null, null, null, null, null]);
-    setNextCoinSlot(0);
+    setCoinHistory([]);
     setInspectTarget('primary');
+    setInputMode('manual');
   }, [jumpRequest, hexByNum]);
 
   const reading = useMemo(() => resolveLiuyaoReading(yaos), [yaos]);
@@ -140,6 +140,7 @@ export function LiuyaoWorkbench({
         : primaryHex;
 
   const updateYao = (index: number, value: FourSymbol) => {
+    setCoinHistory([]);
     setYaos((prev) => {
       const next = [...prev] as SixYaos;
       next[index] = value;
@@ -148,32 +149,22 @@ export function LiuyaoWorkbench({
     setInspectTarget('primary');
   };
 
-  const handleCastNextCoin = () => {
-    const slot = nextCoinSlot >= 6 ? 0 : nextCoinSlot;
-    const res = castThreeCoins();
-    setCoinHistory((prev) => {
-      const base = slot === 0 ? [null, null, null, null, null, null] : [...prev];
-      base[slot] = res;
-      return base;
-    });
-    updateYao(slot, res.value);
-    setNextCoinSlot(slot + 1);
-  };
-
-  const handleCastAllSix = () => {
-    const results = Array.from({ length: 6 }, () => castThreeCoins());
+  const castCoins = (all: boolean) => {
+    const previous = nextCoinSlot === 6 ? [] : coinHistory;
+    const count = all ? 6 - previous.length : 1;
+    const results = [...previous, ...Array.from({ length: count }, () => castThreeCoins())];
     setCoinHistory(results);
-    setYaos(results.map((r) => r.value) as SixYaos);
-    setNextCoinSlot(6);
-    setInspectTarget('primary');
+    if (results.length === 6) {
+      setYaos(results.map((r) => r.value) as SixYaos);
+      setInspectTarget('primary');
+    }
   };
 
   const selectHexagramDirectly = (hexNumber: number) => {
     const target = hexByNum.get(hexNumber);
     if (!target) return;
     setYaos(linesToStaticFourSymbols(target.lines));
-    setCoinHistory([null, null, null, null, null, null]);
-    setNextCoinSlot(0);
+    setCoinHistory([]);
     setInspectTarget('primary');
   };
 
@@ -190,35 +181,24 @@ export function LiuyaoWorkbench({
   }, [hexagrams, catalogSearch]);
 
   return (
-    <div className="space-y-6">
-      {/* 顶部标题与模式切换 */}
-      <div className="wisdom-card p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div className="oracle-workspace space-y-5">
+      <div>
+        <div className="oracle-heading">
+          <TaijiDial />
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-serif-cn text-2xl font-bold">
-                六爻起卦执行与说明书式查卦台
-              </h1>
-              <SourceBadge label="《人间道》六爻全解 · 《天机道》纳甲世应 · 《地脉道》" />
-            </div>
-            <p className="mt-1 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              按步骤完成真实六爻起卦后，在此录入六爻结果（含动爻），像翻查说明书一样立即锁定<strong>本卦、互卦、变卦</strong>、<strong>动爻直达解说</strong>、<strong>纳甲六亲世应排盘</strong>及倪师《人间道》六爻层级定位。
-            </p>
+            <h1 className="font-serif-cn">六爻起卦</h1>
+            <p>从初爻到上爻，逐爻录入。点选卦象可对照纳甲与原文。</p>
+            <SourceBadge label="《人间道》六爻全解 · 《天机道》纳甲世应 · 《地脉道》" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowGuide((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
-              style={{
-                background: 'var(--accent-gold-soft)',
-                color: 'var(--accent-gold)',
-              }}
-            >
-              <HelpCircle className="h-4 w-4" />
-              {showGuide ? '收起起卦执行指南' : '展开如何执行六爻'}
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-expanded={showGuide}
+            onClick={() => setShowGuide((v) => !v)}
+            className="oracle-link"
+          >
+            <HelpCircle size={16} />
+            {showGuide ? '收起指南' : '起卦指南'}
+          </button>
         </div>
 
         {/* 如何执行六爻：分步可执行操作手册 */}
@@ -232,14 +212,14 @@ export function LiuyaoWorkbench({
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif-cn text-base font-bold">
-                如何执行六爻起卦（传统三枚铜钱起卦实操步骤）
+                三枚铜钱起卦法
               </h2>
               <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                注：铜钱摇卦为传统通用起卦法；起卦后的卦辞、六爻、纳甲世应与解说 100% 源自本库倪师原著
+                卦辞与逐爻解说可在排盘下方查阅。
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <StepCard
                 step="01"
                 title="静心定问"
@@ -257,7 +237,7 @@ export function LiuyaoWorkbench({
               />
               <StepCard
                 step="04"
-                title="录入直查说明书"
+                title="录入查卦"
                 body="在下方点选 6 爻结果，系统自动排盘（本/互/变卦、世应六亲）并高亮动爻对应的《人间道》原文与倪师层级解说。"
               />
             </div>
@@ -305,152 +285,80 @@ export function LiuyaoWorkbench({
       </div>
 
       {/* 主操作区：左侧六爻输入台 + 右侧三卦排盘总览 */}
-      <div className="grid gap-6 xl:grid-cols-[440px_1fr]">
-        {/* 左侧：三种输入方式 */}
-        <div className="wisdom-card flex flex-col p-5">
-          <div
-            className="mb-4 grid grid-cols-3 gap-1 rounded-xl p-1"
-            style={{
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-hairline)',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setInputMode('manual')}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold"
-              style={{
-                background:
-                  inputMode === 'manual' ? 'var(--bg-surface)' : 'transparent',
-                color:
-                  inputMode === 'manual'
-                    ? 'var(--accent-cinnabar)'
-                    : 'var(--ink-secondary)',
-              }}
-            >
-              <BookOpenCheck className="h-3.5 w-3.5" />
-              录入六爻
-            </button>
-            <button
-              type="button"
-              onClick={() => setInputMode('coins')}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold"
-              style={{
-                background:
-                  inputMode === 'coins' ? 'var(--bg-surface)' : 'transparent',
-                color:
-                  inputMode === 'coins'
-                    ? 'var(--accent-cinnabar)'
-                    : 'var(--ink-secondary)',
-              }}
-            >
-              <Coins className="h-3.5 w-3.5" />
-              模拟摇钱
-            </button>
-            <button
-              type="button"
-              onClick={() => setInputMode('catalog')}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold"
-              style={{
-                background:
-                  inputMode === 'catalog' ? 'var(--bg-surface)' : 'transparent',
-                color:
-                  inputMode === 'catalog'
-                    ? 'var(--accent-cinnabar)'
-                    : 'var(--ink-secondary)',
-              }}
-            >
-              <Search className="h-3.5 w-3.5" />
-              按卦名直查
-            </button>
+      <div className="oracle-columns">
+        <div className="wisdom-card oracle-entry">
+          <div className="oracle-modes" role="group" aria-label="起卦方式">
+            {([
+              ['manual', '录入六爻', BookOpenCheck],
+              ['coins', '模拟摇钱', Coins],
+              ['catalog', '卦名直查', Search],
+            ] as const).map(([mode, name, Icon]) => (
+              <button
+                type="button"
+                key={mode}
+                onClick={() => setInputMode(mode)}
+                aria-pressed={inputMode === mode}
+              >
+                <Icon size={15} />
+                {name}
+              </button>
+            ))}
           </div>
 
           {inputMode === 'manual' && (
-            <div className="space-y-3">
+            <>
               <div className="flex items-center justify-between text-xs">
-                <span style={{ color: 'var(--ink-muted)' }}>
-                  按视觉由上(第6摇)至下(第1摇)点选实算结果
-                </span>
+                <span>第 1 摇在最下方，逐爻向上录入</span>
                 <button
                   type="button"
+                  disabled={!reading.movingPositions.length}
                   onClick={() => {
-                    setYaos(
-                      yaos.map((v) => (v === 9 ? 7 : v === 6 ? 8 : v)) as SixYaos,
-                    );
+                    setCoinHistory([]);
+                    setYaos(yaos.map((v) => (v === 9 ? 7 : v === 6 ? 8 : v)) as SixYaos);
                     if (inspectTarget === 'changed') setInspectTarget('primary');
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1 font-medium"
-                  style={{ color: 'var(--accent-gold)' }}
+                  className="oracle-link"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw size={13} />
                   清除动爻
                 </button>
               </div>
-
+              <div className="yao-choice-row yao-choice-legend">
+                <span>爻位</span>
+                {FOUR_SYMBOL_OPTIONS.map((opt) => (
+                  <span key={opt.value} data-moving={opt.isMoving}>
+                    <b>{opt.label.slice(0, 2)}</b>
+                    <small>{opt.coinDesc.split('→')[0]}</small>
+                  </span>
+                ))}
+              </div>
               {[5, 4, 3, 2, 1, 0].map((idx) => {
-                const current = yaos[idx];
-                const isMoving = current === 6 || current === 9;
+                const row = reading.yaoRows[idx];
                 return (
-                  <div
-                    key={idx}
-                    className="rounded-xl p-2.5"
-                    style={{
-                      background: isMoving
-                        ? 'var(--accent-cinnabar-soft)'
-                        : 'var(--bg-elevated)',
-                      border: isMoving
-                        ? '1px solid var(--accent-cinnabar)'
-                        : '1px solid var(--border-hairline)',
-                    }}
-                  >
-                    <div className="mb-1.5 flex items-center justify-between text-xs">
-                      <span className="font-semibold">{YAO_CAST_ORDER[idx]}</span>
-                      <span
-                        className="font-mono-cn text-[11px]"
-                        style={{ color: 'var(--ink-muted)' }}
+                  <div className="yao-choice-row" key={idx} role="group" aria-label={YAO_CAST_ORDER[idx]}>
+                    <span title={YAO_CAST_ORDER[idx]}>
+                      <b>{row.label}</b>
+                      <small>{row.najiaGanZhi}</small>
+                    </span>
+                    {FOUR_SYMBOL_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        title={opt.label + ' · ' + opt.coinDesc}
+                        aria-label={POS_SHORT_NAMES[idx] + ' ' + opt.label + ' ' + opt.coinDesc}
+                        aria-pressed={yaos[idx] === opt.value}
+                        data-moving={opt.isMoving}
+                        onClick={() => updateYao(idx, opt.value)}
                       >
-                        {reading.yaoRows[idx].label} ·{' '}
-                        {reading.yaoRows[idx].najiaGanZhi}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {FOUR_SYMBOL_OPTIONS.map((opt) => {
-                        const active = current === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => updateYao(idx, opt.value)}
-                            className="cursor-pointer rounded-lg px-1.5 py-1.5 text-center transition"
-                            style={{
-                              background: active
-                                ? opt.isMoving
-                                  ? 'var(--accent-cinnabar)'
-                                  : 'var(--ink-primary)'
-                                : 'var(--bg-surface)',
-                              color: active
-                                ? 'var(--bg-surface)'
-                                : 'var(--ink-primary)',
-                              border: '1px solid var(--border-hairline)',
-                            }}
-                          >
-                            <div className="text-sm font-bold leading-none">
-                              {opt.glyph}
-                            </div>
-                            <div className="mt-1 text-[10px] leading-none opacity-90">
-                              {opt.label}
-                            </div>
-                            <div className="mt-0.5 text-[9px] opacity-70">
-                              {opt.coinDesc}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                        <span className="yao-stroke" data-broken={opt.value % 2 === 0} />
+                        {opt.isMoving && <span aria-hidden="true">{opt.value === 9 ? '○' : '×'}</span>}
+                      </button>
+                    ))}
                   </div>
                 );
               })}
-            </div>
+              <p className="yao-legend">少阳、少阴为静爻。老阳 ○ 变阴，老阴 × 变阳。</p>
+            </>
           )}
 
           {inputMode === 'coins' && (
@@ -458,8 +366,8 @@ export function LiuyaoWorkbench({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={handleCastNextCoin}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold text-white"
+                  onClick={() => castCoins(false)}
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold text-[var(--ink-on-accent)]"
                   style={{ background: 'var(--accent-cinnabar)' }}
                 >
                   <Dices className="h-4 w-4" />
@@ -469,7 +377,7 @@ export function LiuyaoWorkbench({
                 </button>
                 <button
                   type="button"
-                  onClick={handleCastAllSix}
+                  onClick={() => castCoins(true)}
                   className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold"
                   style={{
                     background: 'var(--accent-gold-soft)',
@@ -478,22 +386,21 @@ export function LiuyaoWorkbench({
                   }}
                 >
                   <Sparkles className="h-4 w-4" />
-                  一键起六爻
+                  {nextCoinSlot > 0 && pendingCast ? `补摇余下 ${6 - nextCoinSlot} 爻` : '一键起六爻'}
                 </button>
               </div>
 
               <div className="space-y-2">
                 {[5, 4, 3, 2, 1, 0].map((idx) => {
                   const rec = coinHistory[idx];
-                  const val = yaos[idx];
-                  const opt = FOUR_SYMBOL_OPTIONS.find((o) => o.value === val)!;
+                  const opt = FOUR_SYMBOL_OPTIONS.find((o) => o.value === rec?.value);
                   return (
                     <div
                       key={idx}
                       className="flex items-center justify-between rounded-xl px-3 py-2.5 text-xs"
                       style={{
                         background:
-                          val === 6 || val === 9
+                          opt?.isMoving
                             ? 'var(--accent-cinnabar-soft)'
                             : 'var(--bg-elevated)',
                         border: '1px solid var(--border-hairline)',
@@ -502,7 +409,7 @@ export function LiuyaoWorkbench({
                       <div>
                         <div className="font-semibold">{YAO_CAST_ORDER[idx]}</div>
                         <div style={{ color: 'var(--ink-muted)' }}>
-                          {opt.glyph} {opt.label}（{opt.coinDesc}）
+                          {opt ? `${opt.glyph} ${opt.label}（${opt.coinDesc}）` : idx === nextCoinSlot ? '下一摇' : '待摇'}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -517,7 +424,7 @@ export function LiuyaoWorkbench({
                                     ? 'var(--accent-gold)'
                                     : 'var(--bg-surface)',
                                 color:
-                                  face === 'back' ? '#fff' : 'var(--ink-primary)',
+                                  face === 'back' ? 'var(--ink-on-accent)' : 'var(--ink-primary)',
                                 border: '1.5px solid var(--accent-gold)',
                               }}
                               title={face === 'back' ? '背面(花)' : '正面(字)'}
@@ -544,10 +451,11 @@ export function LiuyaoWorkbench({
                   style={{ color: 'var(--ink-muted)' }}
                 />
                 <input
-                  type="text"
+                  type="search"
+                  aria-label="按卦名、简称、序号或宫位查找"
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder="输入卦名、简称、序号或宫位（如 屯、大壮、59）"
+                  placeholder="卦名、简称、序号或宫位"
                   className="w-full rounded-xl py-2 pr-3 pl-9 text-xs outline-none"
                   style={{
                     background: 'var(--bg-elevated)',
@@ -555,6 +463,11 @@ export function LiuyaoWorkbench({
                   }}
                 />
               </div>
+              {!filteredCatalog.length && (
+                <div role="status" className="py-6 text-center text-sm">
+                  没有匹配的卦象。<button type="button" className="oracle-link" onClick={() => setCatalogSearch('')}>显示全部</button>
+                </div>
+              )}
               <div className="grid max-h-[430px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
                 {filteredCatalog.map((h) => {
                   const active = primaryHex?.number === h.number;
@@ -562,13 +475,14 @@ export function LiuyaoWorkbench({
                     <button
                       key={h.number}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => selectHexagramDirectly(h.number)}
                       className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition"
                       style={{
                         background: active
                           ? 'var(--accent-cinnabar)'
                           : 'var(--bg-elevated)',
-                        color: active ? '#fff' : 'var(--ink-primary)',
+                        color: active ? 'var(--ink-on-accent)' : 'var(--ink-primary)',
                       }}
                     >
                       <span className="text-base leading-none">{h.unicode}</span>
@@ -585,248 +499,278 @@ export function LiuyaoWorkbench({
           )}
         </div>
 
-        {/* 右侧：本卦 / 互卦 / 变卦三卡联动 + 完整纳甲世应六亲排盘表 */}
-        <div className="space-y-4">
-          {/* 三卦总览切换卡片 */}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <ResultHexCard
-              badge="本卦（当前主象）"
-              hex={primaryHex}
-              movingPositions={reading.movingPositions}
-              active={activeTarget === 'primary'}
-              onClick={() => setInspectTarget('primary')}
-            />
-            {mutualHex && (
-              <ResultHexCard
-                badge="互卦（中四爻内机）"
-                hex={mutualHex}
-                active={activeTarget === 'mutual'}
-                onClick={() => setInspectTarget('mutual')}
-              />
-            )}
-            {changedHex ? (
-              <ResultHexCard
-                badge="变卦（动爻所趋）"
-                hex={changedHex}
-                active={activeTarget === 'changed'}
-                accent="cinnabar"
-                onClick={() => setInspectTarget('changed')}
-              />
-            ) : (
-              <div
-                className="wisdom-card flex flex-col items-center justify-center p-4 text-center text-xs"
-                style={{ color: 'var(--ink-muted)' }}
-              >
-                <div className="font-serif-cn text-sm font-bold">无动爻（静卦）</div>
-                <p className="mt-1">当前六爻皆为静爻，直接以本卦卦辞与世应详断。</p>
-              </div>
-            )}
+        {pendingCast ? (
+          <div className="wisdom-card casting-progress">
+            <div aria-hidden="true" className="casting-stack">
+              {[5, 4, 3, 2, 1, 0].map((idx) => {
+                const value = coinHistory[idx]?.value;
+                return (
+                  <span
+                    key={idx}
+                    className="yao-stroke"
+                    data-pending={!value}
+                    data-broken={value && value % 2 === 0}
+                    data-moving={value === 9 || value === 6}
+                  />
+                );
+              })}
+            </div>
+            <div role="status">
+              <h2 className="font-serif-cn text-xl font-bold">已摇 {nextCoinSlot} / 6 爻</h2>
+              <p>下一摇为{POS_SHORT_NAMES[nextCoinSlot]}，集齐六爻后排盘。</p>
+              {nextCoinSlot > 0 && (
+                <button type="button" className="oracle-link" onClick={() => setCoinHistory([])}>
+                  <RotateCcw size={14} />重新开始
+                </button>
+              )}
+            </div>
           </div>
-
-          {/* 完整六爻纳甲排盘（随本卦 / 互卦 / 变卦即时切换联动） */}
-          <div className="wisdom-card p-4 sm:p-5">
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-serif-cn text-base font-bold sm:text-lg">
-                    实时六爻装卦排盘 ·{' '}
-                    {activeTarget === 'primary'
-                      ? '本卦'
-                      : activeTarget === 'mutual'
-                        ? '互卦'
-                        : '变卦'}
-                  </h2>
-                  <div
-                    className="inline-flex rounded-lg p-0.5 text-[11px]"
-                    style={{
-                      background: 'var(--bg-elevated)',
-                      border: '1px solid var(--border-hairline)',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setInspectTarget('primary')}
-                      className="cursor-pointer rounded-md px-2 py-0.5 font-semibold transition"
-                      style={{
-                        background:
-                          activeTarget === 'primary'
-                            ? 'var(--bg-surface)'
-                            : 'transparent',
-                        color:
-                          activeTarget === 'primary'
-                            ? 'var(--accent-gold)'
-                            : 'var(--ink-muted)',
-                      }}
-                    >
-                      本卦
-                    </button>
-                    {mutualHex && (
-                      <button
-                        type="button"
-                        onClick={() => setInspectTarget('mutual')}
-                        className="cursor-pointer rounded-md px-2 py-0.5 font-semibold transition"
-                        style={{
-                          background:
-                            activeTarget === 'mutual'
-                              ? 'var(--bg-surface)'
-                              : 'transparent',
-                          color:
-                            activeTarget === 'mutual'
-                              ? 'var(--accent-gold)'
-                              : 'var(--ink-muted)',
-                        }}
-                      >
-                        互卦
-                      </button>
-                    )}
-                    {changedHex && reading.changed && (
-                      <button
-                        type="button"
-                        onClick={() => setInspectTarget('changed')}
-                        className="cursor-pointer rounded-md px-2 py-0.5 font-semibold transition"
-                        style={{
-                          background:
-                            activeTarget === 'changed'
-                              ? 'var(--accent-cinnabar)'
-                              : 'transparent',
-                          color:
-                            activeTarget === 'changed'
-                              ? '#fff'
-                              : 'var(--ink-muted)',
-                        }}
-                      >
-                        变卦
-                      </button>
-                    )}
-                  </div>
+        ) : (
+          <div className="wisdom-card oracle-results">
+            <div className="oracle-compare" role="group" aria-label="切换排盘与原文">
+              <ResultHexCard
+                badge="本卦"
+                hex={primaryHex}
+                movingPositions={reading.movingPositions}
+                active={activeTarget === 'primary'}
+                onClick={() => setInspectTarget('primary')}
+              />
+              {mutualHex && (
+                <ResultHexCard
+                  badge="互卦"
+                  hex={mutualHex}
+                  active={activeTarget === 'mutual'}
+                  onClick={() => setInspectTarget('mutual')}
+                />
+              )}
+              {changedHex ? (
+                <ResultHexCard
+                  badge="变卦"
+                  hex={changedHex}
+                  active={activeTarget === 'changed'}
+                  onClick={() => setInspectTarget('changed')}
+                />
+              ) : (
+                <div className="oracle-still">
+                  <TaijiDial />
+                  <strong className="font-serif-cn">静卦</strong>
+                  <span>六爻皆静，无变卦</span>
                 </div>
-                <p className="mt-1 text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  {activeTarget === 'primary' && (
-                    <>
-                      本卦：{reading.primary.name}（{primaryHex?.palaceLabel} ·{' '}
-                      {reading.primary.shiYingGroup}）
-                      {reading.movingPositions.length > 0
-                        ? ` · 动爻：第 ${reading.movingPositions.join('、')} 爻`
-                        : ' · 静卦无动爻'}
-                    </>
-                  )}
-                  {activeTarget === 'mutual' && (
-                    <>
-                      互卦：{mutualPan.name}（{mutualHex?.palaceLabel} ·{' '}
-                      {mutualPan.shiYingGroup} · 由本卦{reading.primary.name}二至五爻互出）
-                    </>
-                  )}
-                  {activeTarget === 'changed' && reading.changed && (
-                    <>
-                      变卦：{reading.changed.name}（{changedHex?.palaceLabel} ·{' '}
-                      {reading.changed.shiYingGroup} · 六亲依本卦
-                      {primaryHex?.palaceLabel}五行定）
-                    </>
-                  )}
-                </p>
-              </div>
-              <SourceBadge label="《天机道》p.61–62、68–71" />
+              )}
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] border-collapse text-xs">
-                <thead>
-                  <tr
-                    style={{
-                      background: 'var(--bg-elevated)',
-                      color: 'var(--ink-secondary)',
-                    }}
-                  >
-                    <th className="px-2.5 py-2 text-left">爻名</th>
-                    <th className="px-2.5 py-2 text-center">
-                      {activeTarget === 'primary'
-                        ? '本卦爻'
-                        : activeTarget === 'mutual'
-                          ? '互卦爻'
-                          : '变卦爻'}
-                    </th>
-                    <th className="px-2.5 py-2 text-left">六亲</th>
-                    <th className="px-2.5 py-2 text-left">纳甲干支</th>
-                    <th className="px-2.5 py-2 text-center">干支配数</th>
-                    <th className="px-2.5 py-2 text-center">世/应</th>
-                    <th className="px-2.5 py-2 text-left">
-                      {activeTarget === 'primary'
-                        ? '动变（变卦）'
-                        : activeTarget === 'mutual'
-                          ? '本卦取爻来源'
-                          : '本卦原爻对照'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[5, 4, 3, 2, 1, 0].map((idx) => {
-                    if (activeTarget === 'mutual') {
-                      const row = mutualPan.najia[idx];
-                      const srcPos = MUTUAL_SOURCE_POSITIONS[idx];
-                      const srcRow = reading.yaoRows[srcPos - 1];
-                      return (
-                        <tr
-                          key={`mut-${row.position}`}
-                          style={{
-                            borderBottom: '1px solid var(--border-hairline)',
-                            background: row.isShi
-                              ? 'var(--accent-gold-soft)'
-                              : 'transparent',
-                          }}
-                        >
-                          <td className="px-2.5 py-2.5 font-semibold">{row.label}</td>
-                          <td className="px-2.5 py-2.5 text-center">
-                            <div className="inline-flex items-center gap-1">
-                              <HexagramGlyph lines={[row.yaoValue]} size="sm" />
-                            </div>
-                          </td>
-                          <td className="px-2.5 py-2.5 font-semibold">
-                            {row.sixRelative}
-                          </td>
-                          <td className="font-mono-cn px-2.5 py-2.5">
-                            {row.najiaGanZhi}
-                          </td>
-                          <td
-                            className="font-mono-cn px-2.5 py-2.5 text-center"
-                            style={{ color: 'var(--ink-muted)' }}
+            <div className="oracle-chart">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                <div aria-live="polite">
+                  <h2 className="font-serif-cn text-lg font-bold">纳甲排盘</h2>
+                  <p className="mt-1 text-xs" style={{ color: 'var(--ink-muted)' }}>
+                    {activeTarget === 'primary' && (
+                      <>
+                        本卦：{reading.primary.name}（{primaryHex?.palaceLabel} ·{' '}
+                        {reading.primary.shiYingGroup}）
+                        {reading.movingPositions.length > 0
+                          ? ` · 动爻：第 ${reading.movingPositions.join('、')} 爻`
+                          : ' · 静卦无动爻'}
+                      </>
+                    )}
+                    {activeTarget === 'mutual' && (
+                      <>
+                        互卦：{mutualPan.name}（{mutualHex?.palaceLabel} ·{' '}
+                        {mutualPan.shiYingGroup} · 由本卦{reading.primary.name}二至五爻互出）
+                      </>
+                    )}
+                    {activeTarget === 'changed' && reading.changed && (
+                      <>
+                        变卦：{reading.changed.name}（{changedHex?.palaceLabel} ·{' '}
+                        {reading.changed.shiYingGroup} · 六亲依本卦
+                        {primaryHex?.palaceLabel}五行定）
+                      </>
+                    )}
+                  </p>
+                </div>
+                <SourceBadge label="《天机道》p.61–62、68–71" />
+                <button
+                  type="button"
+                  className="oracle-link"
+                  onClick={() => {
+                    manualRef.current?.focus({ preventScroll: true });
+                    manualRef.current?.scrollIntoView({ block: 'start' });
+                  }}
+                >
+                  <BookOpenCheck size={15} /> 查阅{displayedHex?.shortName}卦原文
+                </button>
+              </div>
+
+              <div className="overflow-x-auto" role="region" aria-label="六爻纳甲排盘，可横向滚动" tabIndex={0}>
+                <table className="w-full min-w-[515px] border-collapse text-xs">
+                  <thead>
+                    <tr
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      <th className="px-2.5 py-2 text-left">爻名</th>
+                      <th className="px-2.5 py-2 text-center">
+                        {activeTarget === 'primary'
+                          ? '本卦爻'
+                          : activeTarget === 'mutual'
+                            ? '互卦爻'
+                            : '变卦爻'}
+                      </th>
+                      <th className="px-2.5 py-2 text-left">六亲</th>
+                      <th className="px-2.5 py-2 text-left">纳甲干支</th>
+                      <th className="px-2.5 py-2 text-center">干支配数</th>
+                      <th className="px-2.5 py-2 text-center">世/应</th>
+                      <th className="px-2.5 py-2 text-left">
+                        {activeTarget === 'primary'
+                          ? '动变（变卦）'
+                          : activeTarget === 'mutual'
+                            ? '本卦取爻来源'
+                            : '本卦原爻对照'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[5, 4, 3, 2, 1, 0].map((idx) => {
+                      if (activeTarget === 'mutual') {
+                        const row = mutualPan.najia[idx];
+                        const srcPos = MUTUAL_SOURCE_POSITIONS[idx];
+                        const srcRow = reading.yaoRows[srcPos - 1];
+                        return (
+                          <tr
+                            key={`mut-${row.position}`}
+                            style={{
+                              borderBottom: '1px solid var(--border-hairline)',
+                              background: row.isShi
+                                ? 'var(--accent-gold-soft)'
+                                : 'transparent',
+                            }}
                           >
-                            {row.stemNayinNumber}+{row.nayinNumber}={row.ganZhiTotal}
-                          </td>
-                          <td className="px-2.5 py-2.5 text-center">
-                            {row.isShi && <span className="seal-tag">世</span>}
-                            {row.isYing && (
+                            <td className="px-2.5 py-2.5 font-semibold">{row.label}</td>
+                            <td className="px-2.5 py-2.5 text-center">
+                              <div className="inline-flex items-center gap-1">
+                                <HexagramGlyph lines={[row.yaoValue]} size="sm" />
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-2.5 font-semibold">
+                              {row.sixRelative}
+                            </td>
+                            <td className="font-mono-cn px-2.5 py-2.5">
+                              {row.najiaGanZhi}
+                            </td>
+                            <td
+                              className="font-mono-cn px-2.5 py-2.5 text-center"
+                              style={{ color: 'var(--ink-muted)' }}
+                            >
+                              {row.stemNayinNumber}+{row.nayinNumber}={row.ganZhiTotal}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center">
+                              {row.isShi && <span className="seal-tag">世</span>}
+                              {row.isYing && (
+                                <span
+                                  className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                  style={{
+                                    background: 'var(--accent-jade-soft)',
+                                    color: 'var(--accent-jade)',
+                                  }}
+                                >
+                                  应
+                                </span>
+                              )}
+                            </td>
+                            <td
+                              className="px-2.5 py-2.5"
+                              style={{ color: 'var(--ink-secondary)' }}
+                            >
+                              ← 本卦{POS_SHORT_NAMES[srcPos - 1]}（{srcRow.label}）
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      if (activeTarget === 'changed' && reading.changed) {
+                        const row = reading.changed.najia[idx];
+                        const ownRow = changedOwnPan?.najia[idx];
+                        const srcRow = reading.yaoRows[idx];
+                        const isFromMoving = srcRow.isMoving;
+                        return (
+                          <tr
+                            key={`chg-${row.position}`}
+                            style={{
+                              borderBottom: '1px solid var(--border-hairline)',
+                              background: isFromMoving
+                                ? 'var(--accent-cinnabar-soft)'
+                                : row.isShi
+                                  ? 'var(--accent-gold-soft)'
+                                  : 'transparent',
+                            }}
+                          >
+                            <td className="px-2.5 py-2.5 font-semibold">{row.label}</td>
+                            <td className="px-2.5 py-2.5 text-center">
+                              <div className="inline-flex items-center gap-1">
+                                <HexagramGlyph lines={[row.yaoValue]} size="sm" />
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-2.5 font-semibold">
+                              {row.sixRelative}
+                              {ownRow && ownRow.sixRelative !== row.sixRelative && (
+                                <span
+                                  className="ml-1 text-[10px] font-normal"
+                                  style={{ color: 'var(--ink-muted)' }}
+                                  title={`按变卦自身${changedHex?.palaceLabel}五行为${ownRow.sixRelative}`}
+                                >
+                                  (本宫:{ownRow.sixRelative})
+                                </span>
+                              )}
+                            </td>
+                            <td className="font-mono-cn px-2.5 py-2.5">
+                              {row.najiaGanZhi}
+                            </td>
+                            <td
+                              className="font-mono-cn px-2.5 py-2.5 text-center"
+                              style={{ color: 'var(--ink-muted)' }}
+                            >
+                              {row.stemNayinNumber}+{row.nayinNumber}={row.ganZhiTotal}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center">
+                              {row.isShi && <span className="seal-tag">世</span>}
+                              {row.isYing && (
+                                <span
+                                  className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                  style={{
+                                    background: 'var(--accent-jade-soft)',
+                                    color: 'var(--accent-jade)',
+                                  }}
+                                >
+                                  应
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2.5 py-2.5">
                               <span
-                                className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                                 style={{
-                                  background: 'var(--accent-jade-soft)',
-                                  color: 'var(--accent-jade)',
+                                  color: isFromMoving
+                                    ? 'var(--accent-cinnabar)'
+                                    : 'var(--ink-muted)',
+                                  fontWeight: isFromMoving ? 600 : 400,
                                 }}
                               >
-                                应
+                                {isFromMoving ? '变自 ← ' : '静 · '}
+                                {srcRow.sixRelative} {srcRow.najiaGanZhi}
                               </span>
-                            )}
-                          </td>
-                          <td
-                            className="px-2.5 py-2.5"
-                            style={{ color: 'var(--ink-secondary)' }}
-                          >
-                            ← 本卦{POS_SHORT_NAMES[srcPos - 1]}（{srcRow.label}）
-                          </td>
-                        </tr>
-                      );
-                    }
+                            </td>
+                          </tr>
+                        );
+                      }
 
-                    if (activeTarget === 'changed' && reading.changed) {
-                      const row = reading.changed.najia[idx];
-                      const ownRow = changedOwnPan?.najia[idx];
-                      const srcRow = reading.yaoRows[idx];
-                      const isFromMoving = srcRow.isMoving;
+                      const row = reading.yaoRows[idx];
                       return (
                         <tr
-                          key={`chg-${row.position}`}
+                          key={`pri-${row.position}`}
                           style={{
                             borderBottom: '1px solid var(--border-hairline)',
-                            background: isFromMoving
+                            background: row.isMoving
                               ? 'var(--accent-cinnabar-soft)'
                               : row.isShi
                                 ? 'var(--accent-gold-soft)'
@@ -836,20 +780,15 @@ export function LiuyaoWorkbench({
                           <td className="px-2.5 py-2.5 font-semibold">{row.label}</td>
                           <td className="px-2.5 py-2.5 text-center">
                             <div className="inline-flex items-center gap-1">
-                              <HexagramGlyph lines={[row.yaoValue]} size="sm" />
+                              <HexagramGlyph
+                                lines={[row.yaoValue]}
+                                movingPositions={row.isMoving ? [1] : []}
+                                size="sm"
+                              />
                             </div>
                           </td>
                           <td className="px-2.5 py-2.5 font-semibold">
                             {row.sixRelative}
-                            {ownRow && ownRow.sixRelative !== row.sixRelative && (
-                              <span
-                                className="ml-1 text-[10px] font-normal"
-                                style={{ color: 'var(--ink-muted)' }}
-                                title={`按变卦自身${changedHex?.palaceLabel}五行为${ownRow.sixRelative}`}
-                              >
-                                (本宫:{ownRow.sixRelative})
-                              </span>
-                            )}
                           </td>
                           <td className="font-mono-cn px-2.5 py-2.5">
                             {row.najiaGanZhi}
@@ -875,119 +814,50 @@ export function LiuyaoWorkbench({
                             )}
                           </td>
                           <td className="px-2.5 py-2.5">
-                            <span
-                              style={{
-                                color: isFromMoving
-                                  ? 'var(--accent-cinnabar)'
-                                  : 'var(--ink-muted)',
-                                fontWeight: isFromMoving ? 600 : 400,
-                              }}
-                            >
-                              {isFromMoving ? '变自 ← ' : '静 · '}
-                              {srcRow.sixRelative} {srcRow.najiaGanZhi}
-                            </span>
+                            {row.changedGanZhi ? (
+                              <span
+                                style={{
+                                  color: row.isMoving
+                                    ? 'var(--accent-cinnabar)'
+                                    : 'var(--ink-muted)',
+                                  fontWeight: row.isMoving ? 600 : 400,
+                                }}
+                              >
+                                {row.isMoving ? '变 → ' : ''}
+                                {row.changedSixRelative} {row.changedGanZhi}
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--ink-muted)' }}>—</span>
+                            )}
                           </td>
                         </tr>
                       );
-                    }
-
-                    const row = reading.yaoRows[idx];
-                    return (
-                      <tr
-                        key={`pri-${row.position}`}
-                        style={{
-                          borderBottom: '1px solid var(--border-hairline)',
-                          background: row.isMoving
-                            ? 'var(--accent-cinnabar-soft)'
-                            : row.isShi
-                              ? 'var(--accent-gold-soft)'
-                              : 'transparent',
-                        }}
-                      >
-                        <td className="px-2.5 py-2.5 font-semibold">{row.label}</td>
-                        <td className="px-2.5 py-2.5 text-center">
-                          <div className="inline-flex items-center gap-1">
-                            <HexagramGlyph
-                              lines={[row.yaoValue]}
-                              movingPositions={row.isMoving ? [1] : []}
-                              size="sm"
-                            />
-                          </div>
-                        </td>
-                        <td className="px-2.5 py-2.5 font-semibold">
-                          {row.sixRelative}
-                        </td>
-                        <td className="font-mono-cn px-2.5 py-2.5">
-                          {row.najiaGanZhi}
-                        </td>
-                        <td
-                          className="font-mono-cn px-2.5 py-2.5 text-center"
-                          style={{ color: 'var(--ink-muted)' }}
-                        >
-                          {row.stemNayinNumber}+{row.nayinNumber}={row.ganZhiTotal}
-                        </td>
-                        <td className="px-2.5 py-2.5 text-center">
-                          {row.isShi && <span className="seal-tag">世</span>}
-                          {row.isYing && (
-                            <span
-                              className="rounded px-1.5 py-0.5 text-[11px] font-medium"
-                              style={{
-                                background: 'var(--accent-jade-soft)',
-                                color: 'var(--accent-jade)',
-                              }}
-                            >
-                              应
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-2.5 py-2.5">
-                          {row.changedGanZhi ? (
-                            <span
-                              style={{
-                                color: row.isMoving
-                                  ? 'var(--accent-cinnabar)'
-                                  : 'var(--ink-muted)',
-                                fontWeight: row.isMoving ? 600 : 400,
-                              }}
-                            >
-                              {row.isMoving ? '变 → ' : ''}
-                              {row.changedSixRelative} {row.changedGanZhi}
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--ink-muted)' }}>—</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* 下方完整卦象说明书（点击本卦/互卦/变卦无缝切换） */}
-      {displayedHex && (
-        <HexagramManualCard
-          key={`${displayedHex.number}-${activeTarget}-${reading.movingPositions.join(',')}`}
-          hexagram={displayedHex}
-          baguaList={baguaList}
-          movingPositions={
-            activeTarget === 'primary' ? reading.movingPositions : []
-          }
-          mutualHexagram={activeTarget === 'primary' ? mutualHex : null}
-          changedHexagram={activeTarget === 'primary' ? changedHex : null}
-          onJumpToHexagram={(num) => {
-            if (mutualHex && num === mutualHex.number) {
-              setInspectTarget('mutual');
-            } else if (changedHex && num === changedHex.number) {
-              setInspectTarget('changed');
-            } else {
-              selectHexagramDirectly(num);
+      {!pendingCast && displayedHex && (
+        <div className="oracle-jump" ref={manualRef} tabIndex={-1}>
+          <HexagramManualCard
+            key={`${displayedHex.number}-${activeTarget}-${reading.movingPositions.join(',')}`}
+            hexagram={displayedHex}
+            baguaList={baguaList}
+            movingPositions={
+              activeTarget === 'primary' ? reading.movingPositions : []
             }
-          }}
-        />
+            mutualHexagram={activeTarget === 'primary' ? mutualHex : null}
+            changedHexagram={activeTarget === 'primary' ? changedHex : null}
+            onJumpToHexagram={(num, target) => {
+              if (target) setInspectTarget(target);
+              else selectHexagramDirectly(num);
+            }}
+          />
+        </div>
       )}
     </div>
   );
@@ -1037,54 +907,19 @@ function ResultHexCard({
   hex,
   movingPositions = [],
   active,
-  accent = 'gold',
   onClick,
 }: {
   badge: string;
   hex: Hexagram64;
   movingPositions?: number[];
   active: boolean;
-  accent?: 'gold' | 'cinnabar';
   onClick: () => void;
 }) {
-  const accentColor =
-    accent === 'cinnabar' ? 'var(--accent-cinnabar)' : 'var(--accent-gold)';
-  const accentSoft =
-    accent === 'cinnabar'
-      ? 'var(--accent-cinnabar-soft)'
-      : 'var(--accent-gold-soft)';
-
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="wisdom-card flex cursor-pointer items-center gap-3.5 p-4 text-left transition"
-      style={{
-        background: active ? accentSoft : 'var(--bg-surface)',
-        border: active
-          ? `1.5px solid ${accentColor}`
-          : '1px solid var(--border-hairline)',
-      }}
-    >
-      <HexagramGlyph
-        lines={hex.lines}
-        movingPositions={movingPositions}
-        size="sm"
-      />
-      <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold" style={{ color: accentColor }}>
-          {badge}
-        </div>
-        <div className="font-serif-cn mt-0.5 truncate text-lg font-bold">
-          {hex.unicode} {hex.name}
-        </div>
-        <div
-          className="text-[11px]"
-          style={{ color: active ? accentColor : 'var(--ink-muted)' }}
-        >
-          {active ? '● 当前排盘与说明书' : '点击切换排盘与说明书'}
-        </div>
-      </div>
+    <button type="button" aria-pressed={active} onClick={onClick}>
+      <span>{badge} · {String(hex.number).padStart(2, '0')}</span>
+      <HexagramGlyph lines={hex.lines} movingPositions={movingPositions} size="sm" />
+      <strong className="font-serif-cn">{hex.name}</strong>
     </button>
   );
 }

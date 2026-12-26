@@ -2,49 +2,49 @@ import { useMemo, useState } from 'react';
 import { Clock, Flame, Search, Sparkles, Star } from 'lucide-react';
 import type { BaguaItem, WuxingDataset, WuxingKey } from '../types/wisdom';
 import { SourceBadge } from './SourceBadge';
+import './Cosmology.css';
 
 interface WuxingModuleProps {
   wuxing: WuxingDataset;
   baguaList: BaguaItem[];
 }
 
-const ELEMENT_STYLE: Record<
-  WuxingKey,
-  { color: string; bg: string; angle: number }
-> = {
-  wood: { color: '#2b7a57', bg: 'rgba(43, 122, 87, 0.14)', angle: -90 },
-  fire: { color: '#c4422c', bg: 'rgba(196, 66, 44, 0.14)', angle: -18 },
-  earth: { color: '#a87c2b', bg: 'rgba(168, 124, 43, 0.15)', angle: 54 },
-  metal: { color: '#6b7585', bg: 'rgba(107, 117, 133, 0.16)', angle: 126 },
-  water: { color: '#2b5f8a', bg: 'rgba(43, 95, 138, 0.15)', angle: 198 },
+const ANGLES: Record<WuxingKey, number> = {
+  wood: -90, fire: -18, earth: 54, metal: 126, water: 198,
 };
 
-const GEN_PAIRS: Array<[WuxingKey, WuxingKey]> = [
-  ['wood', 'fire'],
-  ['fire', 'earth'],
-  ['earth', 'metal'],
-  ['metal', 'water'],
-  ['water', 'wood'],
-];
-
-const CTRL_PAIRS: Array<[WuxingKey, WuxingKey]> = [
-  ['wood', 'earth'],
-  ['earth', 'water'],
-  ['water', 'fire'],
-  ['fire', 'metal'],
-  ['metal', 'wood'],
-];
-
-function nodeXY(key: WuxingKey, cx = 210, cy = 210, r = 138) {
-  const rad = (ELEMENT_STYLE[key].angle * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+function nodeXY(key: WuxingKey, offset = 0) {
+  const rad = ((ANGLES[key] + offset) * Math.PI) / 180;
+  return { x: 148 * Math.cos(rad), y: 148 * Math.sin(rad) };
 }
+
+function relationPath(from: WuxingKey, to: WuxingKey, generates: boolean) {
+  if (generates) {
+    const a = nodeXY(from, 21);
+    const b = nodeXY(to, -23);
+    return `M${a.x} ${a.y} A148 148 0 0 1 ${b.x} ${b.y}`;
+  }
+  const a = nodeXY(from);
+  const b = nodeXY(to);
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const dx = (b.x - a.x) / length;
+  const dy = (b.y - a.y) / length;
+  return `M${a.x + dx * 53} ${a.y + dy * 53} L${b.x - dx * 58} ${b.y - dy * 58}`;
+}
+
+const RELATIONS = [
+  { key: 'generatedBy', label: '生我（母）', verb: '生', reverse: true },
+  { key: 'generates', label: '我生（子）', verb: '生', reverse: false },
+  { key: 'controlledBy', label: '克我', verb: '克', reverse: true },
+  { key: 'controls', label: '我克', verb: '克', reverse: false },
+] as const;
 
 export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
   const [selected, setSelected] = useState<WuxingKey>('wood');
   const [subView, setSubView] = useState<
     'overview' | 'xiantian' | 'ganzhi' | 'meridian' | 'astronomy'
   >('overview');
+  const [links, setLinks] = useState<'all' | 'generates' | 'controls'>('all');
   const [jiaziSearch, setJiaziSearch] = useState('');
 
   const elemMap = useMemo(
@@ -67,317 +67,143 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
   }, [wuxing.nayinJiazi, jiaziSearch]);
 
   return (
-    <div className="space-y-6">
-      {/* 标题与视图导航 */}
-      <div className="wisdom-card p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-serif-cn text-2xl font-bold">
-                五行生克星环 · 先天后天体系对照
-              </h1>
-              <SourceBadge label="《天机道》·《黄帝内经》·《神农本草经》·《天纪笔记》" />
-            </div>
-            <p className="mt-1 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              贯通天纪（五宫五星、河图洛书、天干地支、六十花甲子纳音）与人纪（五脏六腑、五味五色、十二经脉时辰流注），并清晰区分<strong>先天（体）</strong>与<strong>后天（用）</strong>五维体系。
-            </p>
-          </div>
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-            {(
-              [
-                { id: 'overview', label: '五行生克图谱' },
-                { id: 'xiantian', label: '先天 vs 后天辨析' },
-                { id: 'ganzhi', label: '干支河洛与花甲子' },
-                { id: 'meridian', label: '十二经脉时辰流注' },
-                { id: 'astronomy', label: '天机五宫五星' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubView(t.id)}
-                className="min-h-[36px] shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap transition"
-                style={{
-                  background:
-                    subView === t.id
-                      ? 'var(--accent-cinnabar)'
-                      : 'var(--bg-elevated)',
-                  color: subView === t.id ? '#fff' : 'var(--ink-secondary)',
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+    <div className="cosmology space-y-5">
+      <header className="atlas-heading">
+        <div>
+          <h1 className="font-serif-cn">五行与先后天</h1>
+          <SourceBadge label="《天机道》·《黄帝内经》·《神农本草经》·《天纪笔记》" />
         </div>
-      </div>
+        <div className="atlas-switch phase-tabs" role="group" aria-label="五行图谱与查表">
+          {([
+            ['overview', '五行生克'], ['xiantian', '先后天辨析'], ['ganzhi', '干支与纳音'],
+            ['meridian', '经脉时辰'], ['astronomy', '五宫五星'],
+          ] as const).map(([key, title]) => (
+            <button key={key} type="button" aria-pressed={subView === key} onClick={() => setSubView(key)}>
+              {title}
+            </button>
+          ))}
+        </div>
+      </header>
 
-      {/* 视图 1：交互式五行生克环 + 详情 */}
       {subView === 'overview' && active && (
-        <div className="grid gap-6 xl:grid-cols-[440px_1fr]">
-          <div className="wisdom-card flex flex-col items-center p-5">
-            <div className="mb-2 flex w-full items-center justify-between text-xs">
-              <span style={{ color: 'var(--ink-muted)' }}>
-                点击任一行查看生克链路与典籍原文
-              </span>
-              <span className="flex items-center gap-3">
-                <span style={{ color: 'var(--accent-jade)' }}>● 外环相生</span>
-                <span style={{ color: 'var(--accent-cinnabar)' }}>● 内星相克</span>
-              </span>
+        <div className="atlas-spread wisdom-card">
+          <div className="atlas-plate">
+            <div className="atlas-switch" role="group" aria-label="显示生克连线">
+              {([['all', '生克全图'], ['generates', '相生'], ['controls', '相克']] as const).map(([key, title]) => (
+                <button key={key} type="button" aria-pressed={links === key} onClick={() => setLinks(key)}>
+                  {key !== 'all' && <i className={`phase-symbol ${key}`} aria-hidden="true" />}
+                  {title}
+                </button>
+              ))}
             </div>
-
-            <svg
-              viewBox="0 0 420 420"
-              className="h-auto w-full max-w-[400px] select-none"
-              role="img"
-              aria-label="五行生克交互图"
-            >
+            <svg viewBox="-220 -220 440 440" className="atlas-dial phase-dial font-serif-cn" role="group"
+              textAnchor="middle" dominantBaseline="central" aria-label="五行生克交互图，外环相生，内星相克">
               <defs>
-                <marker
-                  id="arrowGen"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-jade)" />
-                </marker>
-                <marker
-                  id="arrowCtrl"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="5.5"
-                  markerHeight="5.5"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-cinnabar)" />
-                </marker>
+                {(['generates', 'controls'] as const).map(key => (
+                  <marker key={key} id={`phase-${key}`} viewBox="0 0 12 12"
+                    refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+                    <path d="M0 1L12 6L0 11L3 6Z" fill={key === 'generates' ? 'var(--accent-jade)' : 'var(--accent-cinnabar)'} />
+                  </marker>
+                ))}
               </defs>
-
-              <circle
-                cx="210"
-                cy="210"
-                r="138"
-                fill="none"
-                stroke="var(--border-hairline)"
-                strokeDasharray="4 4"
-              />
-
-              {/* 相克五角星连线 */}
-              {CTRL_PAIRS.map(([from, to]) => {
-                const p1 = nodeXY(from);
-                const p2 = nodeXY(to);
-                const dx = p2.x - p1.x;
-                const dy = p2.y - p1.y;
-                const len = Math.hypot(dx, dy);
-                const ux = dx / len;
-                const uy = dy / len;
-                const activeLink = from === selected || to === selected;
-                return (
-                  <line
-                    key={`ctrl-${from}-${to}`}
-                    x1={p1.x + ux * 42}
-                    y1={p1.y + uy * 42}
-                    x2={p2.x - ux * 45}
-                    y2={p2.y - uy * 45}
-                    stroke="var(--accent-cinnabar)"
-                    strokeWidth={activeLink ? 2.4 : 1.1}
-                    strokeDasharray={activeLink ? 'none' : '4 3'}
-                    opacity={activeLink ? 0.95 : 0.25}
-                    markerEnd="url(#arrowCtrl)"
-                  />
-                );
-              })}
-
-              {/* 相生外环连线 */}
-              {GEN_PAIRS.map(([from, to]) => {
-                const p1 = nodeXY(from);
-                const p2 = nodeXY(to);
-                const dx = p2.x - p1.x;
-                const dy = p2.y - p1.y;
-                const len = Math.hypot(dx, dy);
-                const ux = dx / len;
-                const uy = dy / len;
-                const activeLink = from === selected || to === selected;
-                return (
-                  <line
-                    key={`gen-${from}-${to}`}
-                    x1={p1.x + ux * 42}
-                    y1={p1.y + uy * 42}
-                    x2={p2.x - ux * 45}
-                    y2={p2.y - uy * 45}
-                    stroke="var(--accent-jade)"
-                    strokeWidth={activeLink ? 2.8 : 1.3}
-                    opacity={activeLink ? 0.95 : 0.32}
-                    markerEnd="url(#arrowGen)"
-                  />
-                );
-              })}
-
-              {/* 五行节点 */}
-              {wuxing.elements.map((el) => {
+              <circle r="213" fill="var(--bg-surface)" stroke="var(--accent-gold)" strokeWidth="1.2" />
+              <circle r="201" fill="none" stroke="var(--atlas-rule)" />
+              {Array.from({ length: 120 }, (_, i) => (
+                <path key={i} d={i % 6 === 0 ? 'M0 -212V-202' : 'M0 -212V-208'} transform={`rotate(${i * 3})`}
+                  stroke="var(--accent-gold)" opacity={i % 6 === 0 ? .8 : .5} />
+              ))}
+              <circle r="148" fill="var(--accent-gold-soft)" stroke="var(--atlas-rule)" />
+              <circle r="120" fill="var(--bg-surface)" stroke="var(--atlas-rule)" />
+              {(['controls', 'generates'] as const).map(kind => (links === 'all' || links === kind) &&
+                wuxing.elements.map(el => {
+                  const target = el[kind];
+                  const connected = el.key === active.key || target === active.key;
+                  return (
+                    <path key={kind + el.key} className="phase-link" fill="none"
+                      d={relationPath(el.key, target, kind === 'generates')}
+                      stroke={kind === 'generates' ? 'var(--accent-jade)' : 'var(--accent-cinnabar)'}
+                      strokeWidth={connected ? 2.8 : 1.5}
+                      strokeDasharray={kind === 'controls' ? '6 3' : undefined}
+                      opacity={connected ? 1 : .4}
+                      markerEnd={`url(#phase-${kind})`} />
+                  );
+                }),
+              )}
+              <g className="atlas-needle" style={{ transform: `rotate(${ANGLES[active.key] + 90}deg)` }} aria-hidden="true">
+                <circle r="33" fill="#123a38" stroke="#cda967" strokeWidth="1.5" />
+                <path d="M0 -29A29 29 0 0 1 0 29A14.5 14.5 0 0 1 0 0A14.5 14.5 0 0 0 0 -29" fill="#fff6df" />
+                <circle cy="-14.5" r="4.5" fill="#fff6df" />
+                <circle cy="14.5" r="4.5" fill="#123a38" />
+              </g>
+              {wuxing.elements.map(el => {
                 const pos = nodeXY(el.key);
-                const st = ELEMENT_STYLE[el.key];
-                const isSel = el.key === selected;
-                let relBadge = '';
-                if (active.generates === el.key) relBadge = '我生';
-                else if (active.generatedBy === el.key) relBadge = '生我';
-                else if (active.controls === el.key) relBadge = '我克';
-                else if (active.controlledBy === el.key) relBadge = '克我';
-
+                const current = el.key === active.key;
+                const relation = RELATIONS.find(rel => active[rel.key] === el.key);
                 return (
-                  <g
-                    key={el.key}
-                    transform={`translate(${pos.x}, ${pos.y})`}
+                  <g key={el.key} className="phase-node" transform={`translate(${pos.x},${pos.y})`}
+                    role="button" tabIndex={0} aria-pressed={current}
+                    aria-label={`${el.name}，${el.zangfu.zang}，${el.zangfu.season}${relation ? '，' + relation.label : ''}`}
                     onClick={() => setSelected(el.key)}
-                    className="cursor-pointer"
-                  >
-                    <circle
-                      r={isSel ? 42 : 36}
-                      fill={isSel ? st.color : 'var(--bg-surface)'}
-                      stroke={st.color}
-                      strokeWidth={isSel ? 3 : 2}
-                    />
-                    <text
-                      y={-5}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="22"
-                      fontWeight="700"
-                      className="font-serif-cn"
-                      fill={isSel ? '#fff' : st.color}
-                    >
-                      {el.name}
-                    </text>
-                    <text
-                      y={16}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="11"
-                      fill={isSel ? 'rgba(255,255,255,0.92)' : 'var(--ink-secondary)'}
-                    >
-                      {el.zangfu.zang} · {el.zangfu.season}
-                    </text>
-                    {relBadge && (
-                      <g transform="translate(0, -47)">
-                        <rect
-                          x={-20}
-                          y={-10}
-                          width={40}
-                          height={18}
-                          rx={9}
-                          fill={
-                            relBadge.includes('生')
-                              ? 'var(--accent-jade)'
-                              : 'var(--accent-cinnabar)'
-                          }
-                        />
-                        <text
-                          y={-1}
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          fontSize="10"
-                          fontWeight="600"
-                          fill="#fff"
-                        >
-                          {relBadge}
-                        </text>
-                      </g>
-                    )}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setSelected(el.key);
+                      }
+                    }}
+                    style={{ color: `var(--phase-${el.key})` }}>
+                    <circle r="48" className="phase-outer" fill="var(--bg-surface)" stroke="currentColor" strokeWidth="1.2" />
+                    <circle r="44" fill="currentColor" opacity={current ? 1 : .08} />
+                    <g fill={current ? 'var(--bg-surface)' : 'currentColor'}>
+                      <text y="-8" fontSize="32" fontWeight="700">{el.name}</text>
+                      <text y="20" fontSize={el.zangfu.season.length > 2 ? 12 : 15} fontWeight="600">
+                        {el.zangfu.zang}·{el.zangfu.season}
+                      </text>
+                    </g>
                   </g>
                 );
               })}
             </svg>
-
-            {/* 生克关系速览条 */}
-            <div className="mt-3 grid w-full grid-cols-2 gap-2 text-xs">
-              <div
-                className="rounded-lg p-2.5"
-                style={{ background: 'var(--accent-jade-soft)' }}
-              >
-                <span style={{ color: 'var(--ink-muted)' }}>生我（母）：</span>
-                <strong style={{ color: 'var(--accent-jade)' }}>
-                  {elemMap.get(active.generatedBy)?.name}生{active.name}
-                </strong>
-              </div>
-              <div
-                className="rounded-lg p-2.5"
-                style={{ background: 'var(--accent-jade-soft)' }}
-              >
-                <span style={{ color: 'var(--ink-muted)' }}>我生（子）：</span>
-                <strong style={{ color: 'var(--accent-jade)' }}>
-                  {active.name}生{elemMap.get(active.generates)?.name}
-                </strong>
-              </div>
-              <div
-                className="rounded-lg p-2.5"
-                style={{ background: 'var(--accent-cinnabar-soft)' }}
-              >
-                <span style={{ color: 'var(--ink-muted)' }}>我克：</span>
-                <strong style={{ color: 'var(--accent-cinnabar)' }}>
-                  {active.name}克{elemMap.get(active.controls)?.name}
-                </strong>
-              </div>
-              <div
-                className="rounded-lg p-2.5"
-                style={{ background: 'var(--accent-cinnabar-soft)' }}
-              >
-                <span style={{ color: 'var(--ink-muted)' }}>克我：</span>
-                <strong style={{ color: 'var(--accent-cinnabar)' }}>
-                  {elemMap.get(active.controlledBy)?.name}克{active.name}
-                </strong>
-              </div>
+            <div className="phase-relations" aria-live="polite">
+              {RELATIONS.map(rel => {
+                const other = elemMap.get(active[rel.key]);
+                if (!other || (links === 'controls' && rel.verb === '生') || (links === 'generates' && rel.verb === '克')) return null;
+                const text = rel.reverse ? other.name + rel.verb + active.name : active.name + rel.verb + other.name;
+                return (
+                  <button type="button" key={rel.key} data-verb={rel.verb}
+                    aria-label={`${text}，查看${other.name}行`} onClick={() => setSelected(other.key)}>
+                    <span>{rel.label}</span><b className="font-serif-cn">{text}</b>
+                  </button>
+                );
+              })}
             </div>
+            <p className="atlas-caption">点选五行或生克关系，查看对应原文</p>
           </div>
 
-          {/* 右侧：该行在天纪与人纪中的全维映射 */}
-          <div className="space-y-4">
-            <div className="wisdom-card space-y-4 p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <span
-                    className="font-serif-cn flex h-12 w-12 items-center justify-center rounded-2xl text-2xl font-bold text-white"
-                    style={{ background: ELEMENT_STYLE[active.key].color }}
-                  >
-                    {active.name}
-                  </span>
-                  <div>
-                    <h2 className="font-serif-cn text-2xl font-bold">
-                      {active.name}行 · 天人相应总览
-                    </h2>
-                    <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                      {active.tianjiGongStar}
-                    </div>
-                  </div>
+          <div className="atlas-notes">
+            <section className="phase-notes">
+              <div className="atlas-identity" aria-live="polite">
+                <div className="phase-seal font-serif-cn" style={{ background: `var(--phase-${active.key})` }}>
+                  {active.name}
                 </div>
-                <SourceBadge label="《天机道》p.15,48 · 《黄帝内经》" />
+                <div>
+                  <h2 className="font-serif-cn">{active.name}行 · 天人相应</h2>
+                  <p>{active.tianjiGongStar}</p>
+                </div>
               </div>
-
-              {/* 天纪对应 */}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <InfoTile label="所属天干" value={active.tiangan.join(' 、 ')} />
-                <InfoTile label="所属地支" value={active.dizhi.join(' 、 ')} />
+              <SourceBadge label="《天机道》p.15,48 · 《黄帝内经》" />
+              <div className="phase-data">
+                <InfoTile label="所属天干" value={active.tiangan.join('、')} />
+                <InfoTile label="所属地支" value={active.dizhi.join('、')} />
                 <InfoTile label="河图地支数" value={active.hetuNumbers} />
-                <InfoTile
-                  label="归属八卦"
-                  value={active.trigrams
-                    .map((k) => {
-                      const b = baguaMap.get(k);
-                      return b ? `${b.symbol}${b.name}` : k;
-                    })
-                    .join(' 、 ')}
-                />
+                <InfoTile label="归属八卦" value={active.trigrams.map(key => {
+                  const b = baguaMap.get(key);
+                  return b ? b.symbol + b.name : key;
+                }).join(' ')} />
               </div>
-
-              {/* 人纪五脏六腑对应 */}
               <div>
-                <h3 className="font-serif-cn mb-2 text-sm font-bold" style={{ color: 'var(--accent-jade)' }}>
-                  人纪脏腑五味五色对应（《黄帝内经》阴阳应象大论 / 金匮真言论）
-                </h3>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <h3 className="font-serif-cn mb-2 text-base font-bold">《黄帝内经》脏腑与五行</h3>
+                <p className="mb-4 text-xs" style={{ color: 'var(--ink-secondary)' }}>阴阳应象大论 · 金匮真言论</p>
+                <div className="phase-data">
                   <InfoTile label="五脏（阴）" value={active.zangfu.zang} />
                   <InfoTile label="六腑（阳）" value={active.zangfu.fu} />
                   <InfoTile label="四季" value={active.zangfu.season} />
@@ -388,54 +214,20 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
                   <InfoTile label="开窍" value={active.zangfu.orifice} />
                 </div>
               </div>
-
               {active.shennongSummary && (
-                <div
-                  className="rounded-xl p-3.5 text-sm leading-7"
-                  style={{
-                    background: 'var(--accent-gold-soft)',
-                    color: 'var(--ink-primary)',
-                  }}
-                >
-                  <div className="mb-1 text-xs font-bold" style={{ color: 'var(--accent-gold)' }}>
-                    《神农本草经》五味药性要点
-                  </div>
+                <div className="text-sm leading-7">
+                  <h3 className="font-serif-cn text-base font-bold">《神农本草经》五味药性要点</h3>
                   {active.shennongSummary}
                 </div>
               )}
-
-              {/* 黄帝内经原句摘录 */}
-              {active.neijingQuotes.length > 0 && (
-                <div className="space-y-2.5">
-                  <h3 className="font-serif-cn text-sm font-bold">
-                    《黄帝内经》原典佐证摘录
-                  </h3>
-                  {active.neijingQuotes.map((q, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-xl p-4"
-                      style={{
-                        background: 'var(--bg-elevated)',
-                        borderLeft: `3px solid ${ELEMENT_STYLE[active.key].color}`,
-                      }}
-                    >
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <span className="font-serif-cn text-xs font-bold">
-                          {q.chapter}
-                        </span>
-                        <SourceBadge source={q.source} />
-                      </div>
-                      <p
-                        className="text-sm leading-7"
-                        style={{ color: 'var(--ink-secondary)' }}
-                      >
-                        {q.text}
-                      </p>
-                    </div>
-                  ))}
+              {active.neijingQuotes.map((quote, index) => (
+                <div key={index} className="atlas-quote" style={{ borderColor: `var(--phase-${active.key})` }}>
+                  <h3 style={{ color: `var(--phase-${active.key})` }}>{quote.chapter}</h3>
+                  <blockquote className="font-serif-cn">{quote.text}</blockquote>
+                  <SourceBadge source={quote.source} />
                 </div>
-              )}
-            </div>
+              ))}
+            </section>
           </div>
         </div>
       )}
@@ -448,7 +240,7 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5" style={{ color: 'var(--accent-gold)' }} />
                 <h2 className="font-serif-cn text-xl font-bold">
-                  先天（体）与 后天（用）全维度辨析
+                  先天为体，后天为用
                 </h2>
               </div>
               <SourceBadge label="《天机道》·《地脉道》·《天纪笔记》" />
@@ -512,7 +304,7 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
           {/* 八卦先天 vs 后天逐卦对照表 */}
           <div className="wisdom-card overflow-x-auto p-5">
             <h3 className="font-serif-cn mb-3 text-lg font-bold">
-              八卦先天数位 vs 后天洛书九宫逐卦对照表
+              先天数位与后天洛书九宫逐卦对照
             </h3>
             <table className="w-full min-w-[680px] border-collapse text-sm">
               <thead>
@@ -650,17 +442,22 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
                   style={{ color: 'var(--ink-muted)' }}
                 />
                 <input
-                  type="text"
+                  type="search"
+                  aria-label="按干支、纳音或五行查询"
                   value={jiaziSearch}
                   onChange={(e) => setJiaziSearch(e.target.value)}
-                  placeholder="搜干支或纳音（如 甲子、海中金）"
-                  className="w-full rounded-xl py-2 pr-3 pl-9 text-xs outline-none"
+                  placeholder="搜干支、纳音或五行"
+                  className="min-h-11 w-full rounded-xl py-2 pr-3 pl-9 text-base sm:text-sm"
                   style={{
                     background: 'var(--bg-elevated)',
                     border: '1px solid var(--border-strong)',
                   }}
                 />
               </div>
+            </div>
+            <div role="status" className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+              {filteredJiazi.length ? `共 ${filteredJiazi.length} 条` : '未找到匹配项，试试“甲子”或“海中金”。'}
+              {jiaziSearch && <button className="atlas-action" type="button" onClick={() => setJiaziSearch('')}>清空查询</button>}
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
               {filteredJiazi.map((item) => (
@@ -717,7 +514,7 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
                   border: '1px solid var(--border-hairline)',
                 }}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="font-serif-cn text-lg font-bold">
                     {row.branch}时
                   </span>
@@ -810,17 +607,9 @@ export function WuxingModule({ wuxing, baguaList }: WuxingModuleProps) {
 
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div
-      className="rounded-xl px-3.5 py-2.5"
-      style={{
-        background: 'var(--bg-elevated)',
-        border: '1px solid var(--border-hairline)',
-      }}
-    >
-      <div className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-        {label}
-      </div>
-      <div className="font-serif-cn mt-0.5 text-sm font-bold">{value}</div>
+    <div>
+      <span>{label}</span>
+      <b className="font-serif-cn">{value}</b>
     </div>
   );
 }

@@ -36,6 +36,10 @@ async function fetchJson<T>(path: string): Promise<T> {
           throw new Error(`加载文献数据失败 (${res.status}): ${url}`);
         }
         return res.json();
+      }).catch(error => {
+        // Allow the next search or tab visit to retry a transient failed request.
+        cache.delete(url);
+        throw error;
       }),
     );
   }

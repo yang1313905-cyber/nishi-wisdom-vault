@@ -1,0 +1,315 @@
+/* Shared controls and diagrams for the two reading desks */
+.oracle-workspace {
+  --oracle-ink: #153f3e;
+  --oracle-paper: #fff9ea;
+  --oracle-red: #a03929;
+  --oracle-pad: clamp(14px, 1.65vw, 25px);
+  container: oracle / inline-size;
+}
+[data-theme="dark"] .oracle-workspace {
+  --oracle-ink: #245450;
+  --oracle-red: #993f34;
+}
+.oracle-workspace :is(button, summary) { cursor: pointer; }
+.oracle-workspace :is(select, input) { min-height: 44px; scroll-margin-top: 120px; }
+.oracle-workspace :is(button, input, select, summary, [tabindex]):focus-visible,
+.oracle-manual :is(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-jade);
+  outline-offset: 2px;
+}
+.oracle-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0 18px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.oracle-heading h1 {
+  font-size: clamp(25px, 3vw, 34px);
+  letter-spacing: .08em;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.oracle-heading p { margin-top: 4px; font-size: 14px; line-height: 1.8; color: var(--ink-secondary); }
+.oracle-dial { width: 66px; color: var(--accent-jade); }
+.dial-pointer { transition: transform 400ms ease; }
+.oracle-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--accent-jade);
+}
+.oracle-link:disabled { cursor: default; opacity: .58; }
+.oracle-link:enabled:hover { color: var(--accent-cinnabar); }
+.oracle-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  padding: 4px;
+  border-radius: 12px;
+}
+.oracle-modes button, .hour-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.oracle-heading .oracle-modes button { padding-inline: 15px; }
+.oracle-entry .oracle-modes { margin-bottom: 12px; }
+.oracle-columns { display: grid; grid-template-columns: minmax(0, .56fr) minmax(0, 1fr); gap: 20px; }
+.oracle-entry, .oracle-chart { padding: var(--oracle-pad); }
+.oracle-entry, .oracle-columns > *, .oracle-manual > *, .oracle-note-columns > * { min-width: 0; }
+.oracle-entry { display: flex; flex-direction: column; }
+.oracle-entry h2 small {
+  margin-left: 8px;
+  padding-left: 12px;
+  font-size: 13px;
+  color: var(--accent-gold);
+  border-left: 1px solid var(--border-strong);
+}
+.oracle-entry details { color: var(--ink-secondary); font-size: 13px; margin-top: 14px; }
+.oracle-entry summary { color: var(--accent-jade); font-weight: 600; line-height: 2.4; }
+
+/* The six rows follow the traditional reading order, top line at the top */
+.yao-choice-row {
+  display: grid;
+  grid-template-columns: 15% repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+  text-align: center;
+  font-size: 13px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-hairline);
+  flex: 1;
+}
+.yao-choice-row small, .house-roles small, .house-grid small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.yao-choice-row button {
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  min-height: 44px;
+  color: var(--ink-secondary);
+  background: var(--bg-elevated);
+  border-radius: 6px;
+  font-weight: bold;
+}
+.yao-stroke { display: flex; justify-content: space-between; width: min(50%, 32px); height: 4px; }
+.yao-stroke::before, .yao-stroke::after { content: ""; background: currentColor; width: 50%; }
+.yao-stroke[data-broken="true"]::before, .yao-stroke[data-broken="true"]::after { width: 41%; }
+.yao-choice-row [data-moving="true"], .casting-stack [data-moving="true"] { color: var(--accent-cinnabar); }
+.yao-choice-row button[data-moving="true"][aria-pressed="true"] { background: var(--oracle-red); }
+.yao-choice-legend { flex: none; border-top: 0; padding-bottom: 10px; }
+.yao-legend { font-size: 12px; margin-top: 12px; color: var(--ink-secondary); }
+.casting-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  justify-content: center;
+  align-items: center;
+  padding: 30px 12px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 2;
+}
+.casting-stack { display: grid; gap: 9px; width: 110px; color: var(--ink-primary); }
+.casting-stack .yao-stroke { width: 100%; height: 10px; }
+.casting-stack [data-pending="true"] { opacity: .12; }
+.oracle-compare { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.oracle-compare > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.oracle-compare > * + * { border-left: 1px solid var(--border-hairline); }
+.oracle-compare strong { font-size: clamp(17px, 2vw, 22px); color: var(--ink-primary); }
+.oracle-compare button[aria-pressed="true"] {
+  background: linear-gradient(0deg, var(--accent-jade-soft), transparent);
+  color: var(--accent-jade);
+  border-bottom: 2px solid;
+}
+.oracle-compare button[aria-pressed="true"] strong { color: inherit; }
+.oracle-still { justify-content: center; gap: 4px; text-align: center; }
+.oracle-still .oracle-dial { color: var(--ink-secondary); width: 52px; opacity: .7; }
+.oracle-still span { font-size: 12px; }
+.oracle-chart table :is(td,th) { padding-inline: 7px; }
+.oracle-chart tbody tr:hover { box-shadow: inset 3px 0 var(--accent-jade); }
+.oracle-chart th:first-child, .oracle-chart td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--bg-elevated);
+}
+.oracle-jump { scroll-margin-block: 100px; }
+.oracle-manual { container: manual / inline-size; }
+.oracle-manual .oracle-sections {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  padding: 10px 12px 0;
+  gap: 4px;
+}
+.oracle-sections button { justify-content: center; min-height: 44px; }
+.oracle-manual p.whitespace-pre-line {
+  max-width: 78em;
+  line-height: 2;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.oracle-current-yao { color: var(--accent-jade); margin-left: auto; font-size: 12px; }
+.oracle-lightbox {
+  margin: auto;
+  width: min(42rem, 92vw);
+  background: transparent;
+  border: 0;
+  border-radius: 16px;
+}
+.oracle-lightbox::backdrop { background: #081615b8; backdrop-filter: blur(5px); }
+body:has(.oracle-lightbox[open]) { overflow: hidden; }
+
+/* The center dial points to the selected bedroom in the nine-palace plan */
+.house-roles {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  flex: 1;
+}
+.house-roles button {
+  border: 1px solid var(--border-hairline);
+  text-align: left;
+  padding: 12px;
+  border-radius: 8px;
+}
+.house-roles button span { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
+.house-roles button small { margin-top: 5px; color: inherit; opacity: .9; }
+.house-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-auto-rows: 1fr;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--border-strong);
+  gap: 1px;
+  flex: 1;
+}
+.house-grid > * {
+  position: relative;
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  text-align: center;
+  padding: 12px 2px;
+  font-size: 13px;
+}
+.house-grid .house-center { display: grid; place-content: center; justify-items: center; background: var(--bg-elevated); }
+.house-center .oracle-dial { width: clamp(60px, 7vw, 90px); }
+.house-grid em { position: absolute; right: 6px; top: 6px; font-style: normal; font-size: 11px; color: var(--accent-cinnabar); }
+.house-grid strong {
+  margin-block: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  color: var(--ink-primary);
+}
+.house-grid [aria-label="卦画"] { transform: scale(.72); }
+.house-grid [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent-jade) 12%, var(--bg-surface));
+  box-shadow: inset 0 0 0 2px var(--accent-jade);
+}
+.house-grid [aria-pressed="true"] strong { color: var(--accent-jade); }
+.house-grid button:focus-visible { outline-offset: -4px; }
+.house-summary, .house-summary [role="status"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.house-summary { margin-top: 12px; justify-content: space-between; }
+.house-summary strong { color: var(--accent-cinnabar); font-size: 20px; }
+.hour-options { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; margin: 8px 0; }
+.hour-options button { background: var(--bg-surface); }
+.pillar-inputs label { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.palace-matrix .truncate { white-space: normal; overflow-wrap: anywhere; }
+.palace-matrix .oracle-dial { width: 56px; }
+.oracle-note-columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(285px,100%),1fr)); gap: 16px; }
+:is(.oracle-modes,.hour-options,.house-roles,.yao-choice-row) button[aria-pressed="true"] {
+  color: var(--oracle-paper);
+  background: var(--oracle-ink);
+}
+@media (hover:hover) {
+  :is(.oracle-modes,.hour-options,.house-roles,.yao-choice-row,.house-grid,.oracle-compare) button[aria-pressed="false"]:hover {
+    background: var(--accent-gold-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-gold);
+  }
+}
+@container oracle (max-width: 980px) {
+  .oracle-columns { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .oracle-heading:has(.oracle-modes) { grid-template-columns: auto minmax(0,1fr); }
+  .oracle-heading .oracle-modes { grid-column: 1 / -1; }
+  .house-roles { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@container oracle (max-width: 600px) {
+  .oracle-heading { gap: 10px; padding-bottom: 12px; }
+  .oracle-heading .oracle-dial { width: 44px; }
+  .oracle-heading p { font-size: 12px; }
+  .oracle-heading .oracle-modes button, .oracle-modes button { padding-inline: 0; font-size: 12px; gap: 4px; }
+  .oracle-columns :is(select, input), .pillar-inputs select { font-size: 16px; }
+  .oracle-compare > * { gap: 8px; padding-block: 14px; }
+  .oracle-chart [role="region"] { padding-bottom: 6px; }
+  .oracle-chart [role="region"]::before {
+    content: "左右滑动查看完整排盘";
+    display: block;
+    position: sticky;
+    left: 0;
+    padding-bottom: 8px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+  .house-roles { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px; }
+  .house-roles button { padding: 8px 10px; }
+  .house-roles button span { font-size: 15px; }
+  .house-roles button small { margin-top: 2px; }
+  .house-grid strong { font-size: 15px; }
+  .house-grid [aria-label="卦画"] { display: none; }
+  .house-grid em { position: static; display: block; }
+  .house-grid > * { padding: 8px 2px; font-size: 12px; }
+  .palace-matrix .oracle-dial { width: 38px; }
+  .palace-matrix .truncate { font-size: 11px; }
+  .yao-choice-row { gap: 4px; padding-block: 4px; }
+  .yao-choice-row small { font-size: 11px; }
+  .yao-choice-row button { gap: 2px; }
+  .oracle-compare strong { font-size: 16px; }
+  .oracle-still span { font-size: 11px; }
+}
+@container manual (max-width: 705px) {
+  .oracle-manual .oracle-sections { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 8px; }
+  .oracle-manual .oracle-sections button { padding-inline: 2px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.oracle-workspace,.oracle-manual) * { transition: none; }
+}

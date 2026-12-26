@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Compass,
   FileText,
@@ -14,18 +14,39 @@ import { assetUrl } from '../hooks/useWisdomData';
 import type { BaguaItem, Hexagram64 } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
 import { SourceBadge } from './SourceBadge';
+import './OracleWorkbench.css';
 
 interface HexagramManualCardProps {
   hexagram: Hexagram64;
   baguaList: BaguaItem[];
   movingPositions?: number[]; // 1..6
   defaultTab?: 'renjiandao' | 'dimaidao' | 'najia' | 'fulltext';
-  onJumpToHexagram?: (num: number) => void;
+  onJumpToHexagram?: (num: number, target?: 'mutual' | 'changed') => void;
   mutualHexagram?: Hexagram64 | null;
   changedHexagram?: Hexagram64 | null;
 }
 
 const YAO_POS_LABELS = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
+
+export function TaijiDial({ angle }: { angle?: number }) {
+  return (
+    <svg className="oracle-dial" viewBox="-50 -50 100 100" aria-hidden="true">
+      <g fill="none" stroke="var(--accent-gold)">
+        <circle r="42" strokeWidth="1" />
+        <circle r="38" strokeWidth="4" strokeDasharray="1 3.974" />
+      </g>
+      <g fill="currentColor" transform="rotate(-28)">
+        <circle r="32" />
+        <path fill="var(--bg-surface)" d="M0 -31a31 31 0 0 1 0 62a15.5 15.5 0 0 1 0 -31a15.5 15.5 0 0 0 0 -31Z" />
+        <circle cy="-15.5" r="4.6" fill="var(--bg-surface)" />
+        <circle cy="15.5" r="4.6" />
+      </g>
+      {angle !== undefined && (
+        <path className="dial-pointer" style={{ transform: `rotate(${angle}deg)` }} d="M0 -50L6 -34H-6Z" fill="var(--accent-cinnabar)" />
+      )}
+    </svg>
+  );
+}
 
 export function HexagramManualCard({
   hexagram,
@@ -45,21 +66,12 @@ export function HexagramManualCard({
   );
   const [imgAttempt, setImgAttempt] = useState(0);
   const [imgFailed, setImgFailed] = useState(false);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const lightbox = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setImgAttempt(0);
     setImgFailed(false);
   }, [hexagram.number, hexagram.imagePath]);
-
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxOpen]);
 
   const baguaMap = new Map(baguaList.map((b) => [b.key, b]));
   const upper = baguaMap.get(hexagram.upperTrigram);
@@ -89,7 +101,7 @@ export function HexagramManualCard({
   };
 
   return (
-    <div className="wisdom-card overflow-hidden">
+    <div className="wisdom-card oracle-manual overflow-hidden">
       {/* 头部总览：古卦图 + 卦画 + 核心元信息 */}
       <div
         className="p-4 sm:p-6"
@@ -102,7 +114,7 @@ export function HexagramManualCard({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-5">
           <div className="flex items-start gap-3.5 sm:gap-5">
             <div
-              className="flex shrink-0 flex-col items-center justify-center rounded-xl p-2.5 sm:p-3.5"
+              className="flex shrink-0 flex-col items-center justify-center rounded-xl p-2.5 pr-5 sm:p-3.5 sm:pr-6"
               style={{
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-hairline)',
@@ -186,7 +198,7 @@ export function HexagramManualCard({
                   {mutualHexagram && (
                     <button
                       type="button"
-                      onClick={() => onJumpToHexagram?.(mutualHexagram.number)}
+                      onClick={() => onJumpToHexagram?.(mutualHexagram.number, 'mutual')}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:opacity-85"
                       style={{
                         background: 'var(--bg-surface)',
@@ -203,7 +215,7 @@ export function HexagramManualCard({
                   {changedHexagram && (
                     <button
                       type="button"
-                      onClick={() => onJumpToHexagram?.(changedHexagram.number)}
+                      onClick={() => onJumpToHexagram?.(changedHexagram.number, 'changed')}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:opacity-85"
                       style={{
                         background: 'var(--accent-cinnabar-soft)',
@@ -235,7 +247,7 @@ export function HexagramManualCard({
                 {!imgFailed ? (
                   <button
                     type="button"
-                    onClick={() => setLightboxOpen(true)}
+                    onClick={() => lightbox.current?.showModal()}
                     className="group relative block w-full cursor-zoom-in overflow-hidden rounded-lg bg-white text-left"
                     title="点击放大查看高清原书古卦图"
                   >
@@ -284,9 +296,9 @@ export function HexagramManualCard({
         </div>
       </div>
 
-      {/* 导航页签（手机端支持单行横向平滑滚动） */}
+      {/* 窄屏下的四个页签分两行显示 */}
       <div
-        className="no-scrollbar flex gap-1 overflow-x-auto px-3 pt-2.5 sm:px-4 sm:pt-3"
+        className="oracle-sections" role="group" aria-label="解卦内容"
         style={{ borderBottom: '1px solid var(--border-hairline)' }}
       >
         {[
@@ -301,6 +313,7 @@ export function HexagramManualCard({
             <button
               key={item.id}
               type="button"
+              aria-pressed={active}
               onClick={() => setTab(item.id)}
               className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg px-3 py-2.5 text-xs font-medium whitespace-nowrap transition sm:px-3.5 sm:text-sm"
               style={{
@@ -473,6 +486,16 @@ export function HexagramManualCard({
                     return (
                       <div
                         key={`${yao.position}-${yao.label}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSel}
+                        aria-label={`定位${yao.label}`}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setSelectedYao(yao.position);
+                          }
+                        }}
                         onClick={() => setSelectedYao(yao.position)}
                         className="cursor-pointer rounded-xl p-3.5 transition sm:p-4"
                         style={{
@@ -495,11 +518,12 @@ export function HexagramManualCard({
                               background: isMoving
                                 ? 'var(--accent-cinnabar)'
                                 : 'var(--bg-elevated)',
-                              color: isMoving ? '#fff' : 'var(--ink-primary)',
+                              color: isMoving ? 'var(--ink-on-accent)' : 'var(--ink-primary)',
                             }}
                           >
                             {yao.label}
                           </span>
+                          {isSel && <span className="oracle-current-yao">已定位</span>}
                           {yao.roleLevel && (
                             <span
                               className="text-xs font-medium"
@@ -669,7 +693,7 @@ export function HexagramManualCard({
               />
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="纳甲世应表">
               <table className="w-full min-w-[320px] border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr
@@ -791,12 +815,14 @@ export function HexagramManualCard({
       </div>
 
       {/* 高清古卦图放大 Lightbox 弹层 */}
-      {lightboxOpen && resolvedImgSrc && !imgFailed && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-          onClick={() => setLightboxOpen(false)}
-          role="dialog"
-          aria-modal="true"
+      {resolvedImgSrc && !imgFailed && (
+        <dialog
+          ref={lightbox}
+          onKeyDown={event => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') lightbox.current?.close();
+          }}
+          className="oracle-lightbox"
+          onClick={() => lightbox.current?.close()}
           aria-label={`${hexagram.name}原书古卦图放大`}
         >
           <div
@@ -810,7 +836,7 @@ export function HexagramManualCard({
               </div>
               <button
                 type="button"
-                onClick={() => setLightboxOpen(false)}
+                onClick={() => lightbox.current?.close()}
                 className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-[#eae2d0] text-[#1f1b16]"
                 aria-label="关闭放大图"
               >
@@ -820,6 +846,7 @@ export function HexagramManualCard({
             <div className="rounded-xl border border-[#e0d7c5] bg-white p-2">
               <img
                 src={resolvedImgSrc}
+                loading="lazy"
                 alt={`${hexagram.name} 高清原书古卦图`}
                 className="mx-auto max-h-[62dvh] w-full object-contain"
               />
@@ -831,7 +858,7 @@ export function HexagramManualCard({
               </p>
             )}
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

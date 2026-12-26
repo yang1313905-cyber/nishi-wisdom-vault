@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import './LibraryReader.css';
 import {
   BookMarked,
   Compass,
@@ -8,6 +9,7 @@ import {
   ScrollText,
   Search,
   Stethoscope,
+  X,
 } from 'lucide-react';
 import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { useLazyJson } from '../hooks/useWisdomData';
@@ -36,6 +38,7 @@ interface RenjiLibraryModuleProps {
     tab: RenjiSubTab;
     query: string;
     nonce: number;
+    itemId?: string | number;
   };
 }
 
@@ -55,10 +58,26 @@ export function RenjiLibraryModule({
     jumpRequest?.nonce ? jumpRequest.query : initialQuery,
   );
 
+  const [pendingId, setPendingId] = useState('');
+  const [hitLimit, setHitLimit] = useState(40);
+  const [largeType, setLargeType] = useState(false);
+  const [passage, setPassage] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const articleRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!jumpRequest || jumpRequest.nonce === 0) return;
     setSubTab(jumpRequest.tab);
     setQuery(jumpRequest.query);
+    setPendingId(String(jumpRequest.itemId ?? ''));
+    setShowGeneralTheory(false);
+    setNjOnlyOriginal(false);
+    setShSection('全部');
+    setSnGrade('全部');
+    setSnTaste('全部');
+    setSelectedHerbId('');
+    setSelectedTag('全部');
+    setPassage(null);
   }, [jumpRequest]);
 
   // 伤寒论状态
@@ -83,7 +102,7 @@ export function RenjiLibraryModule({
   const [caseLimit, setCaseLimit] = useState(24);
 
   // 地纪状态
-  const [dijiIndex, setDijiIndex] = useState<number>(0);
+  const [diaryId, setDiaryId] = useState('');
 
   const shanghan = useLazyJson<ShanghanDataset>(
     subTab === 'shanghan' ? '/data/shanghanlun.json' : null,
@@ -104,6 +123,93 @@ export function RenjiLibraryModule({
   );
 
   const q = query.trim();
+
+  // 全局检索传入条目 ID，等对应文献加载完再进入原篇。无法解析时保留原查询。
+  useEffect(() => {
+    if (!pendingId) return;
+    let target: string | undefined;
+    switch (subTab) {
+      case 'shanghan':
+        if (!shanghan.data) return;
+        target = shanghan.data.clauses.find(c => c.id === pendingId)?.id;
+        break;
+      case 'jingui': {
+        if (!jingui.data) return;
+        const chapter = jingui.data.chapters.find(c => c.entries.some(e => e.id === pendingId));
+        if (chapter) {
+          setJgChapterId(chapter.id);
+          target = 'jingui-' + pendingId;
+        }
+        break;
+      }
+      case 'neijing': {
+        if (!neijing.data) return;
+        const chapter = neijing.data.chapters.find(c => c.id === pendingId);
+        if (chapter) {
+          setNjChapterId(chapter.id);
+          const index = chapter.paragraphs.findIndex(p => p.text.includes(q));
+          target = index >= 0 ? 'neijing-' + index : chapter.id;
+        }
+        break;
+      }
+      case 'diji':
+        if (!clinical.data) return;
+        target = clinical.data.dijiDiary.entries.find(entry => entry.id === pendingId)?.id;
+        if (target) setDiaryId(target);
+        break;
+      case 'genzhen':
+        if (!clinical.data) return;
+        target = clinical.data.genzhen.sections.find(sec => sec.id === pendingId)?.id;
+        break;
+      case 'shennong':
+        if (!shennong.data) return;
+        target = shennong.data.herbs.find(h => h.id === pendingId)?.id;
+        if (target) setSelectedHerbId(target);
+        break;
+      case 'yian':
+        if (!clinical.data) return;
+        target = clinical.data.yian.cases.find(c => c.id === pendingId)?.id;
+        break;
+    }
+    if (target) {
+      setPassage(target);
+      setQuery('');
+    }
+    setPendingId('');
+  }, [pendingId, q, subTab, shanghan.data, jingui.data, shennong.data, neijing.data, clinical.data]);
+
+  useEffect(() => {
+    setHitLimit(40);
+    setShLimit(Math.max(30, (shanghan.data?.clauses.findIndex(c => c.id === passage) ?? -1) + 1));
+    setCaseLimit(Math.max(24, (clinical.data?.yian.cases.findIndex(c => c.id === passage) ?? -1) + 1));
+  }, [q, subTab, passage, shanghan.data, clinical.data]);
+
+  useEffect(() => {
+    if (!passage || q) return;
+    const target = document.getElementById('folio-' + passage);
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [passage, q, shLimit, caseLimit]);
+
+  const searchFormula = (formula: string) => {
+    setQuery(formula);
+    setPassage(null);
+    searchRef.current?.focus({ preventScroll: true });
+    searchRef.current?.scrollIntoView({ block: 'center' });
+  };
+
+  const resetFilters = () => {
+    setQuery('');
+    if (subTab === 'shanghan') setShSection('全部');
+    if (subTab === 'shennong') {
+      setSnGrade('全部');
+      setSnTaste('全部');
+    }
+    if (subTab === 'yian') setSelectedTag('全部');
+    searchRef.current?.focus();
+  };
 
   // 伤寒筛选
   const filteredShanghan = useMemo(() => {
@@ -136,6 +242,8 @@ export function RenjiLibraryModule({
     if (!jingui.data || !q) return [];
     const hits: Array<{
       chapterTitle: string;
+      chapterId: string;
+      entryId: string;
       heading: string;
       content: string;
       page: number;
@@ -149,11 +257,12 @@ export function RenjiLibraryModule({
         ) {
           hits.push({
             chapterTitle: ch.title,
+            chapterId: ch.id,
+            entryId: e.id,
             heading: e.heading,
             content: e.content,
             page: e.page,
           });
-          if (hits.length >= 40) return hits;
         }
       }
     }
@@ -169,6 +278,7 @@ export function RenjiLibraryModule({
       if (!q) return true;
       return (
         h.name.includes(q) ||
+        h.taste.some(taste => taste.includes(q)) ||
         h.nature.includes(q) ||
         h.originalText.includes(q) ||
         h.commentary.includes(q)
@@ -200,21 +310,22 @@ export function RenjiLibraryModule({
     const res: Array<{
       chapterId: string;
       chapterTitle: string;
+      paragraphIndex: number;
       kind: string;
       text: string;
       page: number;
     }> = [];
     for (const ch of neijing.data.chapters) {
-      for (const p of ch.paragraphs) {
+      for (const [paragraphIndex, p] of ch.paragraphs.entries()) {
         if (p.text.includes(q)) {
           res.push({
             chapterId: ch.id,
             chapterTitle: ch.title,
+            paragraphIndex,
             kind: p.kind,
             text: p.text,
             page: p.page,
           });
-          if (res.length >= 40) return res;
         }
       }
     }
@@ -252,6 +363,14 @@ export function RenjiLibraryModule({
     });
   }, [clinical.data, selectedTag, q]);
 
+  const diary = clinical.data?.dijiDiary.entries.filter(entry =>
+    !q || [entry.title, entry.location, entry.content].some(value => value.includes(q)),
+  ) ?? [];
+  const activeDiary = diary.find(entry => entry.id === diaryId) ?? diary[0];
+  const followUps = clinical.data?.genzhen.sections.filter(section =>
+    !q || section.title.includes(q) || section.content.includes(q),
+  ) ?? [];
+
   const tabs: Array<{
     id: RenjiSubTab;
     label: string;
@@ -267,76 +386,69 @@ export function RenjiLibraryModule({
     { id: 'diji', label: '地纪日记', sub: '寻药访古纪行', icon: MapPin },
   ];
 
-  return (
-    <div className="space-y-6">
-      {/* 顶部子典籍切换与检索栏 */}
-      <div className="wisdom-card p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="font-serif-cn text-2xl font-bold">
-              人纪经方典籍 · 临床实录 · 地纪纪行
-            </h1>
-            <p className="mt-1 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              全量整合《伤寒论》《金匮要略》《神农本草经》《黄帝内经》《倪海厦先生医案》《传统中医跟诊过程》《地纪日记 0–7》七部真实文献，支持按六经、方剂、性味、症状与篇目即时检索对照。
-            </p>
-          </div>
-          <div className="relative w-full lg:w-80">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-              style={{ color: 'var(--ink-muted)' }}
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜方剂/症状/草药/关键词..."
-              className="w-full rounded-xl py-2.5 pr-4 pl-10 text-base outline-none sm:text-sm"
-              style={{
-                background: 'var(--bg-elevated)',
-                border: '1px solid var(--border-strong)',
-                color: 'var(--ink-primary)',
-              }}
-            />
-          </div>
-        </div>
+  const currentBook = tabs.find(book => book.id === subTab)!;
+  const noResults = (
+    <div className="folio-empty wisdom-card" role="status">
+      <p>《{currentBook.label}》中没有符合条件的内容。</p>
+      <button type="button" onClick={resetFilters}>清除搜索和筛选</button>
+    </div>
+  );
+  const loadMore = (total: number) => total > hitLimit && (
+    <button type="button" className="folio-more" onClick={() => setHitLimit(n => n + 40)}>
+      加载更多（已显示 {hitLimit} / {total}）
+    </button>
+  );
+  const chooseChapter = (id: string) => {
+    if (subTab === 'jingui') setJgChapterId(id);
+    else setNjChapterId(id);
+    setPassage(null);
+    articleRef.current?.scrollIntoView({ block: 'start' });
+  };
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-          {tabs.map((t) => {
-            const Icon = t.icon;
-            const active = subTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className="flex cursor-pointer flex-col items-start rounded-xl p-3 text-left transition"
-                style={{
-                  background: active ? 'var(--accent-jade-soft)' : 'var(--bg-elevated)',
-                  border: active
-                    ? '1px solid var(--accent-jade)'
-                    : '1px solid var(--border-hairline)',
-                }}
-              >
-                <div className="flex items-center gap-1.5">
-                  <Icon
-                    className="h-4 w-4"
-                    style={{
-                      color: active ? 'var(--accent-jade)' : 'var(--ink-secondary)',
-                    }}
-                  />
-                  <span className="font-serif-cn text-sm font-bold">{t.label}</span>
-                </div>
-                <span
-                  className="mt-1 text-[11px]"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  {t.sub}
-                </span>
-              </button>
-            );
-          })}
+  return (
+    <div className="folio-reader renji-reader space-y-4" data-large={largeType}>
+      <section className="wisdom-card folio-header">
+        <div className="folio-intro">
+          <div className="folio-identity">
+            <span className="folio-seal" aria-hidden="true" />
+            <div>
+              <h1 className="font-serif-cn">人纪与临床库</h1>
+              <p>经方典籍、临床实录与地纪纪行。仅供研读，请勿据此自行用药。</p>
+            </div>
+          </div>
+          <button type="button" className="folio-tool" aria-pressed={largeType} onClick={() => setLargeType(v => !v)}>
+            <span className="font-serif-cn text-lg">字</span> 大字阅读
+          </button>
         </div>
-      </div>
+        <nav className="folio-tabs renji-books" aria-label="选择典籍">
+          {tabs.map(({ id, label, sub, icon: Icon }) => (
+            <button
+              type="button"
+              key={id}
+              aria-pressed={id === subTab}
+              onClick={() => { setSubTab(id); setPassage(null); setPendingId(''); }}
+              title={sub}
+            >
+              <span className="font-serif-cn"><Icon size={16} />{label}</span>
+              <small>{sub}</small>
+            </button>
+          ))}
+        </nav>
+        <div className="folio-search">
+          <Search size={17} />
+          <input
+            ref={searchRef}
+            type="text"
+            inputMode="search"
+            value={query}
+            onChange={e => { setQuery(e.target.value); setPassage(null); setPendingId(''); }}
+            onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}
+            aria-label={`搜索《${currentBook.label}》`}
+            placeholder={`在《${currentBook.label}》中搜索${subTab === 'diji' ? '地点或正文' : subTab === 'shennong' ? '药名、性味或正文' : '关键词'}`}
+          />
+          {query && <button type="button" aria-label="清空搜索" onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X size={18} /></button>}
+        </div>
+      </section>
 
       {/* 1. 伤寒论 */}
       {subTab === 'shanghan' && (
@@ -351,9 +463,12 @@ export function RenjiLibraryModule({
                     {['全部', ...shanghan.data.sections].map((sec) => (
                       <button
                         key={sec}
+                        title={sec}
+                        aria-pressed={shSection === sec}
                         type="button"
                         onClick={() => {
                           setShSection(sec);
+                          setPassage(null);
                           setShLimit(30);
                         }}
                         className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
@@ -363,23 +478,24 @@ export function RenjiLibraryModule({
                               ? 'var(--accent-cinnabar)'
                               : 'var(--bg-elevated)',
                           color:
-                            shSection === sec ? '#fff' : 'var(--ink-secondary)',
+                            shSection === sec ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                         }}
                       >
-                        {sec}
+                        {sec === '全部' ? '全部' : sec.replace(/^辨/, '').replace('病脉证并治法', '')}
                       </button>
                     ))}
                   </div>
                   <SourceBadge source={shanghan.data.source} />
                 </div>
                 <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  共匹配 <strong style={{ color: 'var(--ink-primary)' }}>{filteredShanghan.length}</strong> 条条文（全书 {shanghan.data.clauses.length} 条）
+                  匹配 <strong>{filteredShanghan.length}</strong> / {shanghan.data.clauses.length} 条
                 </div>
               </div>
 
               <div className="space-y-3">
+                {!filteredShanghan.length && noResults}
                 {filteredShanghan.slice(0, shLimit).map((clause) => (
-                  <article key={clause.id} className="wisdom-card p-5">
+                  <article key={clause.id} tabIndex={-1} id={'folio-' + clause.id} data-located={passage === clause.id} className="wisdom-card folio-clause p-5">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="seal-tag">{clause.section}</span>
@@ -407,7 +523,7 @@ export function RenjiLibraryModule({
                             <button
                               key={f}
                               type="button"
-                              onClick={() => setQuery(f)}
+                              onClick={() => searchFormula(f)}
                               className="cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium"
                               style={{
                                 background: 'var(--accent-gold-soft)',
@@ -422,15 +538,13 @@ export function RenjiLibraryModule({
                       )}
                     </div>
                     <h3 className="font-serif-cn text-base font-bold leading-relaxed">
-                      {clause.original || clause.title}
+                      <Marked text={clause.original || clause.title} query={q} />
                     </h3>
                     {clause.commentary && (
-                      <p
-                        className="mt-2.5 whitespace-pre-line text-sm leading-7"
-                        style={{ color: 'var(--ink-secondary)' }}
-                      >
-                        {clause.commentary}
-                      </p>
+                      <details className="folio-commentary" key={q} open={passage === clause.id || Boolean(q && clause.commentary.includes(q))}>
+                        <summary>倪师解说</summary>
+                        <p className="whitespace-pre-line"><Marked text={clause.commentary} query={q} /></p>
+                      </details>
                     )}
                   </article>
                 ))}
@@ -465,29 +579,42 @@ export function RenjiLibraryModule({
                   <div className="wisdom-card flex items-center justify-between p-4 text-sm">
                     <span>
                       关键词「<strong>{q}</strong>」在《金匮要略》命中{' '}
-                      <strong>{jinguiSearchHits.length}</strong> 条（最多展示前 40 条）
+                      <strong>{jinguiSearchHits.length}</strong> 条
                     </span>
                     <SourceBadge source={jingui.data.source} />
                   </div>
-                  {jinguiSearchHits.map((hit, i) => (
+                  {!jinguiSearchHits.length && noResults}
+                  {jinguiSearchHits.slice(0, hitLimit).map((hit, i) => (
                     <div key={i} className="wisdom-card p-5">
                       <div className="mb-1.5 flex items-center gap-2">
-                        <span className="seal-tag">{hit.chapterTitle}</span>
+                        <button
+                          type="button"
+                          className="seal-tag"
+                          title="在原篇中阅读"
+                          onClick={() => {
+                            setJgChapterId(hit.chapterId);
+                            setPassage('jingui-' + hit.entryId);
+                            setQuery('');
+                          }}
+                        >
+                          <BookMarked size={14} />{hit.chapterTitle}
+                        </button>
                         {showSources && (
                           <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
                             第 {hit.page} 页
                           </span>
                         )}
                       </div>
-                      <h3 className="font-serif-cn text-base font-bold">{hit.heading}</h3>
+                      <h3 className="font-serif-cn text-base font-bold"><Marked text={hit.heading} query={q} /></h3>
                       <p
                         className="mt-2 whitespace-pre-line text-sm leading-7"
                         style={{ color: 'var(--ink-secondary)' }}
                       >
-                        {hit.content}
+                        <Marked text={hit.content} query={q} />
                       </p>
                     </div>
                   ))}
+                  {loadMore(jinguiSearchHits.length)}
                 </div>
               ) : (
                 <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
@@ -497,7 +624,7 @@ export function RenjiLibraryModule({
                       切换篇目（共 {jingui.data.chapters.length} 篇）
                       <select
                         value={activeJinguiChapter?.id ?? ''}
-                        onChange={(e) => setJgChapterId(e.target.value)}
+                        onChange={(e) => chooseChapter(e.target.value)}
                         className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-base font-medium"
                         style={{
                           background: 'var(--bg-elevated)',
@@ -507,7 +634,7 @@ export function RenjiLibraryModule({
                       >
                         {jingui.data.chapters.map((ch) => (
                           <option key={ch.id} value={ch.id}>
-                            {ch.title} (P.{ch.pageStart})
+                            {ch.title}{showSources && ` (P.${ch.pageStart})`}
                           </option>
                         ))}
                       </select>
@@ -528,7 +655,8 @@ export function RenjiLibraryModule({
                           <button
                             key={ch.id}
                             type="button"
-                            onClick={() => setJgChapterId(ch.id)}
+                            aria-current={active ? "location" : undefined}
+                            onClick={() => chooseChapter(ch.id)}
                             className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs leading-relaxed transition"
                             style={{
                               background: active ? 'var(--accent-jade-soft)' : 'transparent',
@@ -537,11 +665,7 @@ export function RenjiLibraryModule({
                             }}
                           >
                             {ch.title}
-                            <span
-                              className="ml-1.5 opacity-60"
-                            >
-                              (P.{ch.pageStart})
-                            </span>
+                            {showSources && <span className="ml-1.5 opacity-60">(P.{ch.pageStart})</span>}
                           </button>
                         );
                       })}
@@ -549,7 +673,7 @@ export function RenjiLibraryModule({
                   </aside>
 
                   {activeJinguiChapter && (
-                    <div className="wisdom-card space-y-4 p-5">
+                    <div ref={articleRef} className="wisdom-card folio-chapter space-y-4 p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="font-serif-cn text-xl font-bold">
                           {activeJinguiChapter.title}
@@ -567,7 +691,7 @@ export function RenjiLibraryModule({
                             <button
                               key={f}
                               type="button"
-                              onClick={() => setQuery(f)}
+                              onClick={() => searchFormula(f)}
                               className="cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium"
                               style={{
                                 background: 'var(--accent-gold-soft)',
@@ -583,6 +707,9 @@ export function RenjiLibraryModule({
                         {activeJinguiChapter.entries.map((entry) => (
                           <div
                             key={entry.id}
+                            id={'folio-jingui-' + entry.id}
+                            tabIndex={-1}
+                            data-located={passage === 'jingui-' + entry.id}
                             className="rounded-xl p-4"
                             style={{
                               background: 'var(--bg-elevated)',
@@ -593,12 +720,7 @@ export function RenjiLibraryModule({
                               <h3 className="font-serif-cn text-base font-bold">
                                 {entry.heading}
                               </h3>
-                              <span
-                                className="font-mono-cn text-xs"
-                                style={{ color: 'var(--ink-muted)' }}
-                              >
-                                P.{entry.page}
-                              </span>
+                              {showSources && <span className="font-mono-cn text-xs">P.{entry.page}</span>}
                             </div>
                             <p
                               className="whitespace-pre-line text-sm leading-7"
@@ -635,12 +757,13 @@ export function RenjiLibraryModule({
                       <button
                         key={g}
                         type="button"
+                        aria-pressed={snGrade === g}
                         onClick={() => setSnGrade(g)}
                         className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium"
                         style={{
                           background:
                             snGrade === g ? 'var(--accent-jade)' : 'var(--bg-elevated)',
-                          color: snGrade === g ? '#fff' : 'var(--ink-secondary)',
+                          color: snGrade === g ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                         }}
                       >
                         {g}
@@ -650,6 +773,7 @@ export function RenjiLibraryModule({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      aria-expanded={showGeneralTheory}
                       onClick={() => setShowGeneralTheory((v) => !v)}
                       className="cursor-pointer rounded-lg px-3 py-1 text-xs font-medium"
                       style={{
@@ -664,12 +788,13 @@ export function RenjiLibraryModule({
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
-                    五味筛选：
+                    药味：
                   </span>
                   {TASTES.map((taste) => (
                     <button
                       key={taste}
                       type="button"
+                      aria-pressed={snTaste === taste}
                       onClick={() => setSnTaste(taste)}
                       className="cursor-pointer rounded-md px-2.5 py-1 text-xs"
                       style={{
@@ -677,7 +802,7 @@ export function RenjiLibraryModule({
                           snTaste === taste
                             ? 'var(--accent-cinnabar)'
                             : 'var(--bg-elevated)',
-                        color: snTaste === taste ? '#fff' : 'var(--ink-secondary)',
+                        color: snTaste === taste ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                       }}
                     >
                       {taste}
@@ -709,7 +834,7 @@ export function RenjiLibraryModule({
                 <div className="wisdom-card p-3 lg:hidden">
                   <label className="block text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
                     快速选药（当前 {filteredHerbs.length} 味）
-                    <select
+                    <select disabled={!filteredHerbs.length}
                       value={activeHerb?.id ?? ''}
                       onChange={(e) => setSelectedHerbId(e.target.value)}
                       className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-base font-medium"
@@ -737,6 +862,7 @@ export function RenjiLibraryModule({
                         <button
                           key={herb.id}
                           type="button"
+                          aria-current={active ? "location" : undefined}
                           onClick={() => setSelectedHerbId(herb.id)}
                           className="cursor-pointer rounded-lg px-2.5 py-2 text-left transition"
                           style={{
@@ -765,7 +891,7 @@ export function RenjiLibraryModule({
                 </div>
 
                 {activeHerb ? (
-                  <div className="wisdom-card space-y-4 p-6">
+                  <div tabIndex={-1} id={'folio-' + activeHerb.id} data-located={passage === activeHerb.id} className="wisdom-card space-y-4 p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
@@ -819,7 +945,7 @@ export function RenjiLibraryModule({
                           本经原文
                         </div>
                         <p className="font-serif-cn whitespace-pre-line text-sm leading-7">
-                          {activeHerb.originalText}
+                          <Marked text={activeHerb.originalText} query={q} />
                         </p>
                       </div>
                     )}
@@ -836,15 +962,13 @@ export function RenjiLibraryModule({
                           className="whitespace-pre-line text-sm leading-7"
                           style={{ color: 'var(--ink-secondary)' }}
                         >
-                          {activeHerb.commentary}
+                          <Marked text={activeHerb.commentary} query={q} />
                         </p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="wisdom-card p-8 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-                    当前筛选条件下无匹配本草
-                  </div>
+                  noResults
                 )}
               </div>
             </>
@@ -864,17 +988,20 @@ export function RenjiLibraryModule({
                   <div className="wisdom-card flex items-center justify-between p-4 text-sm">
                     <span>
                       关键词「<strong>{q}</strong>」在《黄帝内经》命中{' '}
-                      <strong>{neijingSearchHits.length}</strong> 段（点击篇名可跳转整篇精读）
+                      <strong>{neijingSearchHits.length}</strong> 段
                     </span>
                     <SourceBadge source={neijing.data.source} />
                   </div>
-                  {neijingSearchHits.map((hit, idx) => (
+                  {!neijingSearchHits.length && noResults}
+                  {neijingSearchHits.slice(0, hitLimit).map((hit, idx) => (
                     <div key={idx} className="wisdom-card p-4">
                       <div className="mb-1.5 flex items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             setNjChapterId(hit.chapterId);
+                            setNjOnlyOriginal(false);
+                            setPassage('neijing-' + hit.paragraphIndex);
                             setQuery('');
                           }}
                           className="seal-tag cursor-pointer"
@@ -882,7 +1009,7 @@ export function RenjiLibraryModule({
                           {hit.chapterTitle}
                         </button>
                         <span className="font-mono-cn text-xs" style={{ color: 'var(--ink-muted)' }}>
-                          {hit.kind === 'original' ? '经文原文' : '倪师解说'} · P.{hit.page}
+                          {hit.kind === 'original' ? '经文原文' : hit.kind === 'heading' ? '篇名' : '倪师解说'}{showSources && ` · P.${hit.page}`}
                         </span>
                       </div>
                       <p
@@ -894,10 +1021,11 @@ export function RenjiLibraryModule({
                               : 'var(--ink-secondary)',
                         }}
                       >
-                        {hit.text}
+                        <Marked text={hit.text} query={q} />
                       </p>
                     </div>
                   ))}
+                  {loadMore(neijingSearchHits.length)}
                 </div>
               ) : (
                 <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
@@ -918,7 +1046,8 @@ export function RenjiLibraryModule({
                     </div>
                     <select
                       value={activeNeijingChapter?.id ?? ''}
-                      onChange={(e) => setNjChapterId(e.target.value)}
+                      aria-label="切换内经篇目"
+                      onChange={(e) => chooseChapter(e.target.value)}
                       className="w-full rounded-xl px-3 py-2.5 text-base font-medium"
                       style={{
                         background: 'var(--bg-elevated)',
@@ -955,7 +1084,8 @@ export function RenjiLibraryModule({
                           <button
                             key={ch.id}
                             type="button"
-                            onClick={() => setNjChapterId(ch.id)}
+                            aria-current={active ? "location" : undefined}
+                            onClick={() => chooseChapter(ch.id)}
                             className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs leading-relaxed transition"
                             style={{
                               background: active
@@ -975,7 +1105,7 @@ export function RenjiLibraryModule({
                   </aside>
 
                   {activeNeijingChapter && (
-                    <div className="wisdom-card space-y-4 p-6">
+                    <div ref={articleRef} tabIndex={-1} id={'folio-' + activeNeijingChapter.id} data-located={passage === activeNeijingChapter.id} className="wisdom-card folio-chapter space-y-4 p-6">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="font-serif-cn text-xl font-bold">
                           {activeNeijingChapter.title}
@@ -1007,10 +1137,12 @@ export function RenjiLibraryModule({
 
                       <div className="space-y-3">
                         {activeNeijingChapter.paragraphs
-                          .filter((p) => !njOnlyOriginal || p.kind === 'original')
-                          .map((p, i) => (
+                          .map((p, i) => (njOnlyOriginal && p.kind !== 'original') ? null : (
                             <p
                               key={i}
+                              id={'folio-neijing-' + i}
+                              tabIndex={-1}
+                              data-located={passage === 'neijing-' + i}
                               className={
                                 p.kind === 'original'
                                   ? 'font-serif-cn rounded-xl px-4 py-3 text-[15px] leading-8 font-medium'
@@ -1054,9 +1186,11 @@ export function RenjiLibraryModule({
                     {caseTags.map((tag) => (
                       <button
                         key={tag}
+                        aria-pressed={selectedTag === tag}
                         type="button"
                         onClick={() => {
                           setSelectedTag(tag);
+                          setPassage(null);
                           setCaseLimit(24);
                         }}
                         className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium"
@@ -1066,7 +1200,7 @@ export function RenjiLibraryModule({
                               ? 'var(--accent-cinnabar)'
                               : 'var(--bg-elevated)',
                           color:
-                            selectedTag === tag ? '#fff' : 'var(--ink-secondary)',
+                            selectedTag === tag ? 'var(--ink-on-accent)' : 'var(--ink-secondary)',
                         }}
                       >
                         {tag}
@@ -1080,9 +1214,10 @@ export function RenjiLibraryModule({
                 </div>
               </div>
 
+              {!filteredCases.length && noResults}
               <div className="grid gap-4 md:grid-cols-2">
                 {filteredCases.slice(0, caseLimit).map((item) => (
-                  <article key={item.id} className="wisdom-card flex flex-col p-5">
+                  <article key={item.id} tabIndex={-1} id={'folio-' + item.id} data-located={passage === item.id} className="wisdom-card flex flex-col p-5">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="seal-tag">{item.date || '临床医案'}</span>
                       {showSources && (
@@ -1092,7 +1227,7 @@ export function RenjiLibraryModule({
                       )}
                     </div>
                     <h3 className="font-serif-cn text-base font-bold leading-snug">
-                      {item.title}
+                      <Marked text={item.title} query={q} />
                     </h3>
                     {(item.tags.length > 0 || item.formulas.length > 0) && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1112,7 +1247,7 @@ export function RenjiLibraryModule({
                           <button
                             key={f}
                             type="button"
-                            onClick={() => setQuery(f)}
+                            onClick={() => searchFormula(f)}
                             className="cursor-pointer rounded px-2 py-0.5 text-[11px]"
                             style={{
                               background: 'var(--accent-gold-soft)',
@@ -1128,7 +1263,7 @@ export function RenjiLibraryModule({
                       className="mt-3 flex-1 whitespace-pre-line text-sm leading-7"
                       style={{ color: 'var(--ink-secondary)' }}
                     >
-                      {item.content}
+                      <Marked text={item.content} query={q} />
                     </p>
                   </article>
                 ))}
@@ -1164,24 +1299,21 @@ export function RenjiLibraryModule({
                     桃花岛跟诊实录与经方临床心得
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    共整理 {clinical.data.genzhen.sections.length} 个主题段落
+                    匹配 {followUps.length} / {clinical.data.genzhen.sections.length} 个主题段落
                   </p>
                 </div>
                 <SourceBadge source={clinical.data.genzhen.source} />
               </div>
               <div className="space-y-3">
-                {clinical.data.genzhen.sections
-                  .filter(
-                    (s) => !q || s.title.includes(q) || s.content.includes(q),
-                  )
-                  .map((sec) => (
-                    <article key={sec.id} className="wisdom-card p-5">
-                      <h3 className="font-serif-cn text-base font-bold">{sec.title}</h3>
+                {!followUps.length && noResults}
+                {followUps.map((sec) => (
+                    <article key={sec.id} id={'folio-' + sec.id} tabIndex={-1} data-located={passage === sec.id} className="wisdom-card p-5">
+                      <h3 className="font-serif-cn text-base font-bold"><Marked text={sec.title} query={q} /></h3>
                       <p
                         className="mt-2.5 whitespace-pre-line text-sm leading-7"
                         style={{ color: 'var(--ink-secondary)' }}
                       >
-                        {sec.content}
+                        <Marked text={sec.content} query={q} />
                       </p>
                     </article>
                   ))}
@@ -1196,23 +1328,25 @@ export function RenjiLibraryModule({
         <div className="space-y-4">
           {clinical.loading && <LoadingBox label="正在加载《倪海厦地纪日记 0–7》..." />}
           {clinical.error && <ErrorBox message={clinical.error} />}
-          {clinical.data && (
+          {clinical.data && !diary.length && noResults}
+          {clinical.data && diary.length > 0 && (
             <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
               {/* 手机端横向滚动选篇 */}
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 lg:hidden">
-                {clinical.data.dijiDiary.entries.map((entry, idx) => {
-                  const active = dijiIndex === idx;
+                {diary.map(entry => {
+                  const active = activeDiary?.id === entry.id;
                   return (
                     <button
                       key={entry.id}
                       type="button"
-                      onClick={() => setDijiIndex(idx)}
+                      aria-pressed={active}
+                      onClick={() => setDiaryId(entry.id)}
                       className="shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap"
                       style={{
                         background: active
                           ? 'var(--accent-gold)'
                           : 'var(--bg-surface)',
-                        color: active ? '#fff' : 'var(--ink-primary)',
+                        color: active ? 'var(--ink-on-accent)' : 'var(--ink-primary)',
                         border: '1px solid var(--border-strong)',
                       }}
                     >
@@ -1226,13 +1360,14 @@ export function RenjiLibraryModule({
                 <div className="mb-2 px-2">
                   <SourceBadge source={clinical.data.dijiDiary.source} />
                 </div>
-                {clinical.data.dijiDiary.entries.map((entry, idx) => {
-                  const active = dijiIndex === idx;
+                {diary.map(entry => {
+                  const active = activeDiary?.id === entry.id;
                   return (
                     <button
                       key={entry.id}
                       type="button"
-                      onClick={() => setDijiIndex(idx)}
+                      aria-pressed={active}
+                      onClick={() => setDiaryId(entry.id)}
                       className="w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition"
                       style={{
                         background: active
@@ -1258,15 +1393,15 @@ export function RenjiLibraryModule({
                   );
                 })}
               </aside>
-              {clinical.data.dijiDiary.entries[dijiIndex] && (
-                <article className="wisdom-card space-y-3 p-6">
+              {activeDiary && (
+                <article id={'folio-' + activeDiary.id} tabIndex={-1} data-located={passage === activeDiary.id} className="wisdom-card space-y-3 p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-serif-cn text-xl font-bold">
-                      {clinical.data.dijiDiary.entries[dijiIndex].title}
+                      {activeDiary.title}
                     </h2>
-                    {clinical.data.dijiDiary.entries[dijiIndex].location && (
+                    {activeDiary.location && (
                       <span className="seal-tag">
-                        {clinical.data.dijiDiary.entries[dijiIndex].location}
+                        {activeDiary.location}
                       </span>
                     )}
                   </div>
@@ -1274,7 +1409,7 @@ export function RenjiLibraryModule({
                     className="whitespace-pre-line text-sm leading-8"
                     style={{ color: 'var(--ink-secondary)' }}
                   >
-                    {clinical.data.dijiDiary.entries[dijiIndex].content}
+                    <Marked text={activeDiary.content} query={q} />
                   </p>
                 </article>
               )}
@@ -1286,9 +1421,17 @@ export function RenjiLibraryModule({
   );
 }
 
+function Marked({ text, query }: { text: string; query: string }) {
+  if (!query || !text.includes(query)) return text;
+  return text.split(query).map((part, index) => (
+    <Fragment key={index}>{index > 0 && <mark>{query}</mark>}{part}</Fragment>
+  ));
+}
+
 function LoadingBox({ label }: { label: string }) {
   return (
     <div
+      role="status"
       className="wisdom-card p-10 text-center text-sm"
       style={{ color: 'var(--ink-muted)' }}
     >
@@ -1300,6 +1443,7 @@ function LoadingBox({ label }: { label: string }) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <div
+      role="alert"
       className="rounded-xl p-5 text-sm"
       style={{
         background: 'var(--accent-cinnabar-soft)',

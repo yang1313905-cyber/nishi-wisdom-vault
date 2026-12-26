@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calculator,
-  Compass,
   Eye,
   Home,
   Search,
@@ -29,7 +28,7 @@ import type {
   TrigramKey,
 } from '../types/wisdom';
 import { HexagramGlyph } from './HexagramGlyph';
-import { HexagramManualCard } from './HexagramManualCard';
+import { HexagramManualCard, TaijiDial } from './HexagramManualCard';
 import { useSourceVisibility } from '../hooks/useSourceVisibility';
 import { SourceBadge } from './SourceBadge';
 
@@ -37,6 +36,7 @@ interface TianjiWorkbenchProps {
   baguaList: BaguaItem[];
   hexagrams: Hexagram64[];
   tianji: TianjiDataset;
+  starRequest?: { name: string; nonce: number } | null;
 }
 
 type TianjiTool = 'yangzhai' | 'tuiming' | 'ziwei';
@@ -77,6 +77,7 @@ export function TianjiWorkbench({
   baguaList,
   hexagrams,
   tianji,
+  starRequest = null,
 }: TianjiWorkbenchProps) {
   const { showSources } = useSourceVisibility();
   const [tool, setTool] = useState<TianjiTool>('yangzhai');
@@ -103,6 +104,19 @@ export function TianjiWorkbench({
   const [lunarMonth, setLunarMonth] = useState(1);
   const [birthBranch, setBirthBranch] = useState('子');
   const [noteSearch, setNoteSearch] = useState('');
+  const notesRef = useRef<HTMLInputElement>(null);
+  const houseReadingRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!starRequest) return;
+    setTool('ziwei');
+    setNoteSearch(starRequest.name);
+    const frame = requestAnimationFrame(() => {
+      notesRef.current?.focus({ preventScroll: true });
+      notesRef.current?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [starRequest]);
 
   const baguaMap = useMemo(
     () => new Map(baguaList.map((b) => [b.key, b])),
@@ -127,6 +141,8 @@ export function TianjiWorkbench({
     [personKey, dirKey],
   );
   const yangzhaiHex = hexByNum.get(yangzhaiCore.number) ?? null;
+  const person = baguaMap.get(personKey);
+  const direction = baguaMap.get(dirKey);
 
   // 易经推命结果
   const tuimingRes = useMemo(() => {
@@ -183,236 +199,135 @@ export function TianjiWorkbench({
     );
   }, [tianji.ziweiNotes.faceAndQi, nq]);
 
+  const filteredSihua = tianji.ziweiNotes.sihua.filter(
+    (item) => !nq || item.name.includes(nq) || item.meaning.includes(nq),
+  );
+  const matches = filteredSihua.length + filteredStars.length + filteredPatterns.length + filteredFace.length;
+
   return (
-    <div className="space-y-6">
-      {/* 顶部工具切换器 */}
-      <div className="wisdom-card p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-serif-cn text-2xl font-bold">
-                天纪实战算演工作台
-              </h1>
-              <SourceBadge label="《地脉道》·《天机道》·《天纪听课笔记》" />
-            </div>
-            <p className="mt-1 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              将倪师《天纪》三大实战体系转化为可执行引擎：<strong>阳宅九宫人位排卦</strong>、<strong>《天机道》易经推命先/后天卦演算</strong>、<strong>紫微定生时/安命身宫与面相气色速查</strong>。
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: 'yangzhai', label: '① 阳宅地脉排卦器', icon: Home },
-                { id: 'tuiming', label: '② 易经推命先后天卦', icon: Calculator },
-                { id: 'ziwei', label: '③ 紫微命身宫与面相', icon: Eye },
-              ] as const
-            ).map((t) => {
-              const Icon = t.icon;
-              const active = tool === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTool(t.id)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition"
-                  style={{
-                    background: active
-                      ? 'var(--accent-cinnabar)'
-                      : 'var(--bg-elevated)',
-                    color: active ? '#fff' : 'var(--ink-primary)',
-                  }}
-                >
-                  <Icon className="h-4 w-4" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
+    <div className="oracle-workspace space-y-5">
+      <div className="oracle-heading">
+        <TaijiDial />
+        <div>
+          <h1 className="font-serif-cn">天纪算演</h1>
+          <p>
+            {tool === 'yangzhai' && '以人定上卦，以位定下卦。选择居住者和卧室方位，查阅《地脉道》。'}
+            {tool === 'tuiming' && '输入四柱，推演先后天卦与元堂大运，逐步核对推导过程。'}
+            {tool === 'ziwei' && '按农历生月与时辰安命身宫，查阅星曜、格局与面相笔记。'}
+          </p>
+          <SourceBadge label="《地脉道》·《天机道》·《天纪听课笔记》" />
+        </div>
+        <div className="oracle-modes" role="group" aria-label="天纪工具">
+          {([
+            ['yangzhai', '阳宅排卦', Home],
+            ['tuiming', '易经推命', Calculator],
+            ['ziwei', '紫微面相', Eye],
+          ] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTool(id)}
+              aria-pressed={tool === id}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* ==================== 工具 1：阳宅地脉九宫排卦器 ==================== */}
       {tool === 'yangzhai' && (
         <div className="space-y-6">
-          <div className="grid gap-6 xl:grid-cols-[360px_1fr]">
-            {/* 左侧：选定家庭成员（上卦） */}
-            <div className="wisdom-card space-y-4 p-5">
-              <div>
-                <div className="flex items-center justify-between">
-                  <h2 className="font-serif-cn text-lg font-bold">
-                    第一步：选择居住者名分（上卦）
-                  </h2>
-                </div>
-                <p className="mt-1 text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  依据《地脉道》原书法则：<strong>名（人物身份）为上卦，位（卧室后天方位）为下卦</strong>。例如母亲（坤）居西北父位（乾）得「地天泰」大吉。
-                </p>
+          <div className="oracle-columns house-plan">
+            <div className="wisdom-card oracle-entry">
+              <h2 className="font-serif-cn text-lg font-bold">居住者 <small>上卦</small></h2>
+              <div className="house-roles" role="group" aria-label="选择居住者">
+                {baguaList.map((b) => (
+                  <button
+                    key={b.key}
+                    type="button"
+                    aria-pressed={personKey === b.key}
+                    onClick={() => setPersonKey(b.key)}
+                  >
+                    <span><strong className="font-serif-cn">{b.houtian.familyRole}</strong>{b.symbol}</span>
+                    <small>{b.name}为{b.nature} · 本位{b.houtian.direction}</small>
+                  </button>
+                ))}
               </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {baguaList.map((b) => {
-                  const active = personKey === b.key;
-                  return (
-                    <button
-                      key={b.key}
-                      type="button"
-                      onClick={() => setPersonKey(b.key)}
-                      className="cursor-pointer rounded-xl p-3 text-left transition"
-                      style={{
-                        background: active
-                          ? 'var(--accent-cinnabar-soft)'
-                          : 'var(--bg-elevated)',
-                        border: active
-                          ? '1.5px solid var(--accent-cinnabar)'
-                          : '1px solid var(--border-hairline)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-serif-cn text-base font-bold">
-                          {b.houtian.familyRole}
-                        </span>
-                        <span className="text-lg">{b.symbol}</span>
-                      </div>
-                      <div
-                        className="mt-0.5 text-[11px]"
-                        style={{ color: 'var(--ink-muted)' }}
-                      >
-                        {b.name}卦({b.nature}) · 本位在{b.houtian.direction}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
               {tianji.ziweiNotes.yangzhaiNotes.length > 0 && (
-                <div
-                  className="rounded-xl p-3.5 text-xs leading-6"
-                  style={{
-                    background: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                >
-                  <div className="mb-1.5 font-serif-cn font-bold" style={{ color: 'var(--accent-gold)' }}>
-                    《天纪听课笔记》阳宅实操要点
-                  </div>
-                  <ul className="list-disc space-y-1 pl-4" style={{ color: 'var(--ink-secondary)' }}>
-                    {tianji.ziweiNotes.yangzhaiNotes.slice(0, 6).map((line, i) => (
+                <details>
+                  <summary>《天纪听课笔记》阳宅要点</summary>
+                  <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-6">
+                    {tianji.ziweiNotes.yangzhaiNotes.map((line, i) => (
                       <li key={i}>{line}</li>
                     ))}
                   </ul>
-                </div>
+                </details>
               )}
             </div>
 
-            {/* 右侧：可交互九宫阳宅平面图（下卦方位） */}
-            <div className="wisdom-card p-3 sm:p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
-                <div>
-                  <h2 className="font-serif-cn text-base font-bold sm:text-lg">
-                    第二步：点选卧室所在阳宅方位（下卦 · 后天九宫）
-                  </h2>
-                  <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    传统上南下北左东右西平面图，每宫已即时预览「
-                    {baguaMap.get(personKey)?.houtian.familyRole}」住在此处所成卦象
-                  </p>
-                </div>
+            <div className="wisdom-card oracle-entry">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif-cn text-lg font-bold">卧室方位 <small>下卦</small></h2>
+                <span className="text-xs">上南下北，左东右西</span>
                 <SourceBadge source={tianji.dimaidaoPrefaceAndGeo.source} />
               </div>
-
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+              <div className="house-grid" role="group" aria-label="后天九宫">
                 {JIUGONG_GRID.map((cell) => {
                   if (cell === 'center') {
-                    const p = baguaMap.get(personKey);
                     return (
-                      <div
-                        key="center"
-                        className="flex flex-col items-center justify-center rounded-xl p-2 text-center sm:rounded-2xl sm:p-4"
-                        style={{
-                          background: 'var(--accent-gold-soft)',
-                          border: '1.5px dashed var(--accent-gold)',
-                        }}
-                      >
-                        <Compass
-                          className="h-4 w-4 sm:h-6 sm:w-6"
-                          style={{ color: 'var(--accent-gold)' }}
-                        />
-                        <div className="font-serif-cn mt-1 text-xs font-bold sm:text-sm">
-                          中宫
-                        </div>
-                        <div className="mt-0.5 text-[10px] leading-tight sm:mt-1 sm:text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                          {p?.houtian.familyRole}({p?.name})
-                        </div>
-                        <div className="mt-0.5 hidden text-[11px] sm:block" style={{ color: 'var(--ink-muted)' }}>
-                          上南 · 下北 · 左东 · 右西
-                        </div>
+                      <div key="center" className="house-center">
+                        <TaijiDial angle={direction?.houtian.angleDeg} />
+                        <span>中宫</span>
                       </div>
                     );
                   }
-
                   const dirBagua = baguaMap.get(cell);
                   const preview = yangzhaiDirMap.get(cell);
-                  const isSelected = dirKey === cell;
-                  const isHomePosition = personKey === cell;
-
                   return (
                     <button
                       key={cell}
                       type="button"
+                      aria-pressed={dirKey === cell}
                       onClick={() => setDirKey(cell)}
-                      className="flex min-w-0 cursor-pointer flex-col justify-between rounded-xl p-2 text-left transition sm:rounded-2xl sm:p-3.5"
-                      style={{
-                        background: isSelected
-                          ? 'var(--accent-jade-soft)'
-                          : 'var(--bg-elevated)',
-                        border: isSelected
-                          ? '2px solid var(--accent-jade)'
-                          : '1px solid var(--border-hairline)',
-                      }}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-0.5 sm:gap-1">
-                        <span className="text-[10px] font-bold sm:text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                          {dirBagua?.houtian.direction}·{dirBagua?.name}
-                        </span>
-                        {isHomePosition && (
-                          <span
-                            className="rounded px-1 py-0.2 text-[9px] font-semibold sm:px-1.5 sm:text-[10px]"
-                            style={{
-                              background: 'var(--accent-cinnabar-soft)',
-                              color: 'var(--accent-cinnabar)',
-                              border: '1px solid var(--accent-cinnabar)',
-                            }}
-                          >
-                            本位
-                          </span>
-                        )}
-                      </div>
-                      <div className="my-1 flex flex-col items-start gap-0.5 sm:my-2 sm:flex-row sm:items-center sm:gap-2">
-                        <span className="text-xl leading-none sm:text-2xl">
-                          {preview?.hexagram.unicode}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-serif-cn truncate text-xs font-bold sm:text-base">
-                            {preview?.hexagram.name}
-                          </div>
-                          <div className="truncate text-[10px] sm:text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                            {dirBagua?.houtian.familyRole}位
-                          </div>
-                        </div>
-                      </div>
+                      <span>{dirBagua?.houtian.direction} · {dirBagua?.name}</span>
+                      {personKey === cell && <em>本位</em>}
+                      <strong className="font-serif-cn">
+                        {preview && <HexagramGlyph lines={preview.hexagram.lines} size="sm" />}
+                        {preview?.hexagram.name}
+                      </strong>
+                      <small>{dirBagua?.houtian.familyRole}位</small>
                     </button>
                   );
                 })}
               </div>
+              <div className="house-summary">
+                <div role="status">
+                  <span>{person?.houtian.familyRole}（{person?.name}）居{direction?.houtian.direction}（{direction?.name}）</span>
+                  <strong className="font-serif-cn">{yangzhaiCore.name}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="oracle-link"
+                  onClick={() => houseReadingRef.current?.focus()}
+                >
+                  查阅原文 ↓
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* 选中阳宅局对应的《地脉道》与《人间道》全解 */}
           {yangzhaiHex && (
-            <HexagramManualCard
-              key={`yz-${yangzhaiHex.number}`}
-              hexagram={yangzhaiHex}
-              baguaList={baguaList}
-              defaultTab="dimaidao"
-            />
+            <div className="oracle-jump" tabIndex={-1} ref={houseReadingRef}>
+              <HexagramManualCard
+                key={`yz-${yangzhaiHex.number}`}
+                hexagram={yangzhaiHex}
+                baguaList={baguaList}
+                defaultTab="dimaidao"
+              />
+            </div>
           )}
 
           {/* 地脉道序言与地理篇总论 */}
@@ -509,7 +424,7 @@ export function TianjiWorkbench({
             </div>
 
             {/* 四柱与命造参数表单 */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-7">
+            <div className="pillar-inputs grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
               {(
                 [
                   { key: 'yearPillar', label: '年柱（立春换年）' },
@@ -655,6 +570,16 @@ export function TianjiWorkbench({
                   return (
                     <div
                       key={box.key}
+                      role="button"
+                      aria-pressed={active}
+                      aria-label={`查阅${box.title} ${box.phase.name}`}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setTmFocusHex(box.key);
+                        }
+                      }}
                       onClick={() => setTmFocusHex(box.key)}
                       className="wisdom-card cursor-pointer space-y-4 p-5 transition"
                       style={{
@@ -663,10 +588,10 @@ export function TianjiWorkbench({
                           : '1px solid var(--border-hairline)',
                       }}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
                           <div
-                            className="rounded-xl p-3"
+                            className="rounded-xl p-3 pr-6"
                             style={{ background: box.soft }}
                           >
                             <HexagramGlyph
@@ -704,8 +629,8 @@ export function TianjiWorkbench({
                             </div>
                           </div>
                         </div>
-                        <span className="text-[11px]" style={{ color: box.accent }}>
-                          {active ? '● 下方详阅中' : '点此查阅全解'}
+                        <span className="text-xs" style={{ color: box.accent }}>
+                          {active ? '正在查阅此卦' : '切换至此卦'}
                         </span>
                       </div>
 
@@ -793,7 +718,7 @@ export function TianjiWorkbench({
       {/* ==================== 工具 3：紫微斗数与面相速查 ==================== */}
       {tool === 'ziwei' && (
         <div className="space-y-6">
-          <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
+          <div className="oracle-columns">
             {/* 左侧：定生时诀 + 安命宫/身宫输入 */}
             <div className="space-y-5">
               {/* 定生时诀 */}
@@ -802,7 +727,7 @@ export function TianjiWorkbench({
                   <div className="flex items-center gap-2">
                     <UserCheck className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
                     <h2 className="font-serif-cn text-base font-bold">
-                      《天机道》定生时诀推断器
+                      《天机道》定生时诀
                     </h2>
                   </div>
                   <SourceBadge source={tianji.ziweiBirthHour.source} />
@@ -869,7 +794,7 @@ export function TianjiWorkbench({
                     </div>
                   ) : birthHourRes.groups.length === 1 ? (
                     <div style={{ color: 'var(--accent-jade)' }}>
-                      推断时辰范围：
+                      书中时辰组
                       <strong className="ml-1 text-sm">
                         {birthHourRes.groups[0].group} 时
                       </strong>
@@ -877,6 +802,19 @@ export function TianjiWorkbench({
                         {birthHourRes.groups[0].hairWhorlVerse}{' '}
                         {birthHourRes.groups[0].sleepPostureVerse}
                       </div>
+                      <div className="hour-options" role="group" aria-label="选择候选时辰排盘">
+                        {birthHourRes.groups[0].branches.map((branch) => (
+                          <button
+                            type="button"
+                            key={branch}
+                            aria-pressed={birthBranch === branch}
+                            onClick={() => setBirthBranch(branch)}
+                          >
+                            {branch}时
+                          </button>
+                        ))}
+                      </div>
+                      <span>点选时辰可试排命身宫。</span>
                     </div>
                   ) : (
                     <div style={{ color: 'var(--ink-secondary)' }}>
@@ -892,7 +830,7 @@ export function TianjiWorkbench({
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4" style={{ color: 'var(--accent-cinnabar)' }} />
                     <h2 className="font-serif-cn text-base font-bold">
-                      安命宫与身宫（《天机道》p.16 原表）
+                      安命宫与身宫{showSources && '（《天机道》p.16 原表）'}
                     </h2>
                   </div>
                 </div>
@@ -936,7 +874,8 @@ export function TianjiWorkbench({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 text-center">
+                <p className="text-xs">按书中表注，闰月请选择下一个月。</p>
+                <div role="status" className="grid grid-cols-2 gap-2.5 text-center">
                   <div
                     className="rounded-xl p-3"
                     style={{
@@ -970,7 +909,7 @@ export function TianjiWorkbench({
                   className="rounded-xl p-3 text-xs leading-6"
                   style={{ background: 'var(--bg-elevated)', color: 'var(--ink-secondary)' }}
                 >
-                  <strong>命宫三方四正（右侧命盘高亮）：</strong>
+                  <strong>命宫三方四正　</strong>
                   本宫 <strong>{mingShenRes.sanfangSizheng.benGong}</strong> ·
                   迁移(对宫) <strong>{mingShenRes.sanfangSizheng.duiGong}</strong> ·
                   财帛 <strong>{mingShenRes.sanfangSizheng.caibo}</strong> ·
@@ -987,13 +926,13 @@ export function TianjiWorkbench({
                     紫微斗数十二宫 · 三方四正 · 身体部位与十二经脉对照盘
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    依据《天纪天机道听课笔记》：十二地支同时对应十二经脉与身体部位，凶星落入何宫即知对应经脉与脏腑病变
+                    经脉和身体部位依《天纪天机道听课笔记》列示，供研读对照，不能用于诊断。
                   </p>
                 </div>
                 <SourceBadge source={tianji.ziweiNotes.source} />
               </div>
 
-              <div className="grid grid-cols-4 gap-1 sm:gap-2">
+              <div className="palace-matrix grid grid-cols-4 gap-1 sm:gap-2">
                 {ZIWEI_GRID_CELLS.map((branch, idx) => {
                   if (branch === null) {
                     if (idx === 5) {
@@ -1006,6 +945,7 @@ export function TianjiWorkbench({
                             border: '1px dashed var(--border-strong)',
                           }}
                         >
+                          <TaijiDial />
                           <div className="font-serif-cn text-sm font-bold sm:text-lg">
                             三方四正
                           </div>
@@ -1082,7 +1022,7 @@ export function TianjiWorkbench({
                               className="rounded px-1 py-0.2 text-[8px] font-bold sm:px-1.5 sm:text-[10px]"
                               style={{
                                 background: 'var(--accent-jade)',
-                                color: '#fff',
+                                color: 'var(--ink-on-accent)',
                               }}
                             >
                               身
@@ -1093,7 +1033,7 @@ export function TianjiWorkbench({
                               className="hidden rounded px-1.5 py-0.5 text-[10px] font-bold sm:inline"
                               style={{
                                 background: 'var(--accent-gold)',
-                                color: '#fff',
+                                color: 'var(--ink-on-accent)',
                               }}
                             >
                               {sfRole}
@@ -1137,10 +1077,12 @@ export function TianjiWorkbench({
                   style={{ color: 'var(--ink-muted)' }}
                 />
                 <input
-                  type="text"
+                  type="search"
+                  aria-label="搜索四化、星曜、格局与面相"
+                  ref={notesRef}
                   value={noteSearch}
                   onChange={(e) => setNoteSearch(e.target.value)}
-                  placeholder="搜星曜/格局/面相（如 紫微、巨日格、鼻子）"
+                  placeholder="搜四化、星曜、格局或面相"
                   className="w-full rounded-xl py-2 pr-3 pl-9 text-xs outline-none"
                   style={{
                     background: 'var(--bg-elevated)',
@@ -1150,10 +1092,17 @@ export function TianjiWorkbench({
               </div>
             </div>
 
+            {nq && (
+              <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+                {matches ? `找到 ${matches} 条记录` : '没有匹配的条目，请换个关键词。'}
+                <button type="button" className="oracle-link" onClick={() => setNoteSearch('')}>显示全部</button>
+              </div>
+            )}
+
             {/* 四化星 */}
-            {tianji.ziweiNotes.sihua.length > 0 && (
+            {filteredSihua.length > 0 && (
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                {tianji.ziweiNotes.sihua.map((sh) => (
+                {filteredSihua.map((sh) => (
                   <div
                     key={sh.name}
                     className="rounded-xl p-3.5"
@@ -1174,8 +1123,8 @@ export function TianjiWorkbench({
             )}
 
             {/* 主星 / 格局 / 面相三栏 */}
-            <div className="grid gap-4 lg:grid-cols-3">
-              <div className="space-y-2">
+            <div className="oracle-note-columns" key={nq}>
+              <div hidden={!filteredStars.length} className="space-y-2">
                 <h3 className="font-serif-cn text-sm font-bold">
                   紫微诸星性情（{filteredStars.length}）
                 </h3>
@@ -1205,7 +1154,7 @@ export function TianjiWorkbench({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div hidden={!filteredPatterns.length} className="space-y-2">
                 <h3 className="font-serif-cn text-sm font-bold">
                   紫微经典成格与凶格（{filteredPatterns.length}）
                 </h3>
@@ -1233,7 +1182,7 @@ export function TianjiWorkbench({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div hidden={!filteredFace.length} className="space-y-2">
                 <h3 className="font-serif-cn text-sm font-bold">
                   人相 · 手相 · 气色断验（{filteredFace.length}）
                 </h3>
